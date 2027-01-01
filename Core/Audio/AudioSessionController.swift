@@ -12,7 +12,8 @@ final class AudioSessionController: Sendable {
 
     /// Call it once, at launch. It does not interrupt other apps.
     func start() {
-        try? Self.configure()
+        // Talks to another process, so it must not hold up the first screen. `activate` checks it again.
+        Task.detached(priority: .userInitiated) { try? Self.configure() }
         // iOS 27 has new notifications for interruptions. Listening to both would resume a song twice.
         if #available(iOS 27, *) {
             listen(to: AVAudioSession.didBecomeInactiveNotification, Self.deactivation)

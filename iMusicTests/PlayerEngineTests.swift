@@ -116,7 +116,9 @@ struct PlayerEngineTests {
         let rate = file == "wav.wav" ? 48_000.0 : 44_100
         #expect(abs(Double(sound.count) / rate - 12) < 0.1)
         #expect(abs(pitch(sound.left[44_100..<(10 * 44_100)], rate: rate) - hertz) < 0.5)
-        #expect(sound.left == sound.right)
+        // Both channels hold the same tone. AAC and MP3 code them with tiny differences of their own.
+        let isLossless = !["m4a", "mp3"].contains(URL(filePath: file).pathExtension) || file == "alac.m4a"
+        #expect(isLossless ? sound.left == sound.right : biggestDifference(sound.left, sound.right) <= 1)
     }
 
     @Test("A crossfade makes the two songs shorter by its length")
