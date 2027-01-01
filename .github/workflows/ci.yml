@@ -70,7 +70,8 @@ jobs:
               if grep -qE '^(Packages/iMusicCore/|\.github/workflows/ci\.yml$)' <<<"$files"; then core=true; fi
               # Everything except documents and AI tool settings can change the app. New folders count by default.
               if grep -vE '^(docs/|design/|\.claude/|\.codex/|\.agents/|\.gitignore$)|\.md$' <<<"$files" | grep -q .; then app=true; fi
-              # Mac minutes are for pull requests that are ready. main was tested in its pull request.
+              # App tests run on pull requests that are ready. main was tested in its pull request,
+              # so a push to main runs only the core tests.
               if [[ "$EVENT" == push || "$DRAFT" == true ]]; then app=false; fi
               ;;
             schedule)

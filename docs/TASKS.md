@@ -9,7 +9,7 @@ Nothing else in the app starts before this is done. It proves the database, scan
 
 | ID | Task | Files | Tool | Status |
 | --- | --- | --- | --- | --- |
-| G1 | Push to GitHub, run CI, fix every compile error and failing test | all of slice a | lead | open, needs the owner's GitHub |
+| G1 | Push to GitHub, run CI, fix every compile error and failing test | all of slice a | lead | taken, `gate0/first-build` |
 | G2 | Read `docs/reviews/slice-a-code.md` and confirm each fix in CI | slice a | reviewer, another tool | open |
 
 ## Slice a: library
