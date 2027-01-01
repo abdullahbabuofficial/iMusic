@@ -178,7 +178,7 @@ jobs:
           }
           iphone=$(pick '^iPhone 17$'); ipad=$(pick '^iPad \(A16\)$')
           [[ -n "$iphone" && -n "$ipad" ]] || { echo "::error::No matching simulator"; xcrun simctl list devices available; exit 1; }
-          { echo "iphone=$iphone"; echo "ipad=$ipad"; echo "xcode=$xcode"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "iphone=$iphone"; echo "ipad=$ipad"; } | tee -a "$GITHUB_OUTPUT"
           # The first start takes minutes. It goes on while the app builds.
           xcrun simctl boot "$iphone"
 
