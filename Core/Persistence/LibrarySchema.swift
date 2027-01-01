@@ -1,0 +1,249 @@
+import Foundation
+import SwiftData
+
+// Rules for this file:
+// - Each record has its own UUID. That ID is what leaves the database.
+// - Only `id` is unique. A clash on a unique value makes SwiftData overwrite the stored record
+//   without an error, which would reset favorites and play counts. So `locationKey` and `matchKey`
+//   are only indexed, and LibraryDatabase looks them up before it inserts.
+// - Enums are stored as text, and structs that will grow are stored as JSON data.
+// - A released version is never edited. Add LibrarySchemaV2 and a migration stage.
+
+enum LibrarySchemaV1: VersionedSchema {
+    static let versionIdentifier = Schema.Version(1, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        [MusicSource.self, Track.self, TrackDetail.self, Album.self, Artist.self,
+         Playlist.self, PlaylistEntry.self, PlayEvent.self, IgnoredFile.self]
+    }
+}
+
+enum LibraryMigrationPlan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] { [LibrarySchemaV1.self] }
+    static var stages: [MigrationStage] { [] }
+}
+
+typealias MusicSource = LibrarySchemaV1.MusicSource
+typealias Track = LibrarySchemaV1.Track
+typealias TrackDetail = LibrarySchemaV1.TrackDetail
+typealias Album = LibrarySchemaV1.Album
+typealias Artist = LibrarySchemaV1.Artist
+typealias Playlist = LibrarySchemaV1.Playlist
+typealias PlaylistEntry = LibrarySchemaV1.PlaylistEntry
+typealias PlayEvent = LibrarySchemaV1.PlayEvent
+typealias IgnoredFile = LibrarySchemaV1.IgnoredFile
+
+extension LibrarySchemaV1 {
+    @Model final class MusicSource {
+        #Unique<MusicSource>([\.id])
+        var id: UUID
+        var kindRaw: String
+        var name: String
+        /// Linked folders only. Relinking replaces this and keeps the same source.
+        var bookmark: Data?
+        var addedAt: Date
+        var lastScanAt: Date?
+        var isConnected: Bool
+        @Relationship(deleteRule: .cascade, inverse: \Track.source) var tracks: [Track]
+
+        init(id: UUID = UUID(), kindRaw: String, name: String, bookmark: Data?, addedAt: Date) {
+            self.id = id
+            self.kindRaw = kindRaw
+            self.name = name
+            self.bookmark = bookmark
+            self.addedAt = addedAt
+            isConnected = true
+            tracks = []
+        }
+    }
+
+    @Model final class Track {
+        #Unique<Track>([\.id])
+        #Index<Track>([\.locationKey], [\.sortTitle], [\.addedAt], [\.lastPlayedAt], [\.playCount],
+                      [\.fingerprint], [\.duplicateKey], [\.availabilityRaw])
+        var id: UUID
+        /// "<source ID>/<relative path>", or "m:<Music app ID>".
+        var locationKey: String
+        var source: MusicSource?
+
+        // Compared by the scanner. Nil for Music app songs, which have no readable file.
+        var fileSize: Int64?
+        var modifiedAt: Date?
+        var fingerprint: String?
+
+        // The truth about the tags: the file's own, and the user's edits on top.
+        var fileTagsData: Data
+        var editsData: Data?
+
+        // Effective tags, rewritten whenever one of the two above changes, so the database can
+        // sort, filter and search them.
+        var title: String
+        var artistName: String
+        var albumTitle: String
+        var albumArtistName: String
+        var genre: String
+        var year: Int?
+        var trackNumber: Int?
+        var discNumber: Int?
+        var sortTitle: String
+
+        var duration: Double
+        var codecRaw: String
+        var sampleRate: Double
+        var bitDepth: Int?
+        var bitRate: Int?
+        /// Measured in slice b, for Match Song Volume.
+        var loudness: Double?
+        var truePeak: Double?
+        var artworkKey: String?
+
+        // Owned by the user. A scan never changes these.
+        var isFavorite: Bool
+        var playCount: Int
+        var lastPlayedAt: Date?
+        var addedAt: Date
+        /// Set by Remove from Library. Undo clears it. Hidden from every list while set.
+        var removalRequestedAt: Date?
+
+        var availabilityRaw: String
+        var duplicateKey: String?
+        var isPreferredCopy: Bool
+
+        var album: Album?
+        /// The song artist. The album artist belongs to `album`.
+        var artist: Artist?
+        @Relationship(deleteRule: .cascade, inverse: \TrackDetail.track) var detail: TrackDetail?
+        @Relationship(deleteRule: .cascade, inverse: \PlaylistEntry.track) var playlistEntries: [PlaylistEntry]
+
+        init(locationKey: String, addedAt: Date) {
+            id = UUID()
+            self.locationKey = locationKey
+            self.addedAt = addedAt
+            fileTagsData = Data()
+            title = ""
+            artistName = ""
+            albumTitle = ""
+            albumArtistName = ""
+            genre = ""
+            sortTitle = ""
+            duration = 0
+            codecRaw = ""
+            sampleRate = 0
+            isFavorite = false
+            playCount = 0
+            availabilityRaw = ""
+            isPreferredCopy = true
+            playlistEntries = []
+        }
+    }
+
+    /// Kept apart so lists do not load long texts.
+    @Model final class TrackDetail {
+        var lyrics: String?
+        var track: Track?
+        init(lyrics: String?) { self.lyrics = lyrics }
+    }
+
+    @Model final class Album {
+        #Unique<Album>([\.id])
+        #Index<Album>([\.matchKey], [\.sortTitle])
+        var id: UUID
+        var matchKey: String
+        var title: String
+        var sortTitle: String
+        var year: Int?
+        var artworkKey: String?
+        var artist: Artist?
+        @Relationship(inverse: \Track.album) var tracks: [Track]
+
+        init(matchKey: String, title: String, sortTitle: String) {
+            id = UUID()
+            self.matchKey = matchKey
+            self.title = title
+            self.sortTitle = sortTitle
+            tracks = []
+        }
+    }
+
+    @Model final class Artist {
+        #Unique<Artist>([\.id])
+        #Index<Artist>([\.matchKey], [\.sortName])
+        var id: UUID
+        var matchKey: String
+        var name: String
+        var sortName: String
+        @Relationship(inverse: \Track.artist) var tracks: [Track]
+        @Relationship(inverse: \Album.artist) var albums: [Album]
+
+        init(matchKey: String, name: String, sortName: String) {
+            id = UUID()
+            self.matchKey = matchKey
+            self.name = name
+            self.sortName = sortName
+            tracks = []
+            albums = []
+        }
+    }
+
+    @Model final class Playlist {
+        #Unique<Playlist>([\.id])
+        var id: UUID
+        var name: String
+        var createdAt: Date
+        var isPinned: Bool
+        /// JSON of SmartRules. Nil for a normal playlist.
+        var rulesData: Data?
+        @Relationship(deleteRule: .cascade, inverse: \PlaylistEntry.playlist) var entries: [PlaylistEntry]
+
+        init(name: String, createdAt: Date, rulesData: Data? = nil) {
+            id = UUID()
+            self.name = name
+            self.createdAt = createdAt
+            self.rulesData = rulesData
+            isPinned = false
+            entries = []
+        }
+    }
+
+    /// The same song can be in a playlist twice.
+    @Model final class PlaylistEntry {
+        #Unique<PlaylistEntry>([\.id])
+        var id: UUID
+        var position: Int
+        var track: Track?
+        var playlist: Playlist?
+
+        init(position: Int) {
+            id = UUID()
+            self.position = position
+        }
+    }
+
+    @Model final class PlayEvent {
+        #Index<PlayEvent>([\.playedAt], [\.trackID])
+        var trackID: UUID
+        var playedAt: Date
+
+        init(trackID: UUID, playedAt: Date) {
+            self.trackID = trackID
+            self.playedAt = playedAt
+        }
+    }
+
+    /// A song the user removed from a linked folder. Scans skip it. Settings can restore it.
+    @Model final class IgnoredFile {
+        #Index<IgnoredFile>([\.sourceID], [\.locationKey])
+        var locationKey: String
+        var sourceID: UUID
+        var fingerprint: String?
+        var title: String
+        var removedAt: Date
+
+        init(locationKey: String, sourceID: UUID, fingerprint: String?, title: String, removedAt: Date) {
+            self.locationKey = locationKey
+            self.sourceID = sourceID
+            self.fingerprint = fingerprint
+            self.title = title
+            self.removedAt = removedAt
+        }
+    }
+}

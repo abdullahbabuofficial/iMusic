@@ -1,0 +1,272 @@
+# .github/workflows/ci.yml
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  schedule:
+    # 02:17 Dhaka time, every night: full suite. Skipped when main did not change.
+    - cron: "17 2 * * *"
+      timezone: "Asia/Dhaka"
+    # 03:43 Dhaka time, Sunday: oldest supported iOS (26.x).
+    - cron: "43 3 * * 0"
+      timezone: "Asia/Dhaka"
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Which app tests to run
+        type: choice
+        options: [smoke, full, ios26]
+        default: smoke
+
+# Nothing here needs to write to the repository.
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older run.
+# Runs on main and on a schedule are never cancelled.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.schedule || 'none' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Find what changed
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      core: ${{ steps.plan.outputs.core }}
+      app: ${{ steps.plan.outputs.app }}
+      suite: ${{ steps.plan.outputs.suite }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the PR merge commit and its two parents
+          persist-credentials: false
+
+      - name: Choose jobs
+        id: plan
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          INPUT_SUITE: ${{ inputs.suite }}
+        run: |
+          set -euo pipefail
+          core=false; app=false; suite=smoke
+
+          case "$EVENT" in
+            pull_request | push)
+              # A pull request checks out the merge commit, so HEAD^1 is the base branch.
+              # On main, one squash merge is one commit, so HEAD^1 is the previous main.
+              if files=$(git diff --name-only HEAD^1 HEAD 2>/dev/null); then
+                echo "$files"
+              else
+                files=$'project.yml\nPackages/iMusicCore/all' # no parent commit: run everything
+              fi
+              if grep -qE '^(Packages/iMusicCore/|\.github/workflows/ci\.yml$)' <<<"$files"; then core=true; fi
+              # Everything except documents and AI tool settings can change the app. New folders count by default.
+              if grep -vE '^(docs/|design/|\.claude/|\.codex/|\.agents/|\.gitignore$)|\.md$' <<<"$files" | grep -q .; then app=true; fi
+              # Mac minutes are for pull requests that are ready. main was tested in its pull request.
+              if [[ "$EVENT" == push || "$DRAFT" == true ]]; then app=false; fi
+              ;;
+            schedule)
+              if [[ "$SCHEDULE" == "43 3 * * 0" ]]; then window=604800; suite=ios26; else window=86400; suite=full; fi
+              age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+              # Skip when main has not moved since the last scheduled run.
+              if (( age < window + 7200 )); then core=true; app=true; fi
+              ;;
+            workflow_dispatch)
+              core=true; app=true; suite="$INPUT_SUITE"
+              ;;
+          esac
+
+          { echo "core=$core"; echo "app=$app"; echo "suite=$suite"; } | tee -a "$GITHUB_OUTPUT"
+
+  core:
+    name: iMusicCore on Linux
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Official image. Tag 6.3.3-noble on 2027-01-01, pinned by digest.
+    container: swift:6.3.3-noble@sha256:d537278870c89bf370127584b7953f11885b9255b64970e681f7473a7cebfbc6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: swift --version
+
+      - name: Test
+        working-directory: Packages/iMusicCore
+        run: swift test --parallel
+
+  app:
+    name: App on iPhone and iPad simulators
+    needs: [changes, core]
+    # Runs when core passed or had nothing to do. Never after a failure.
+    if: >-
+      !cancelled()
+      && needs.changes.result == 'success'
+      && needs.changes.outputs.app == 'true'
+      && (needs.core.result == 'success' || needs.core.result == 'skipped')
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      SUITE: ${{ needs.changes.outputs.suite }}
+      XCODEGEN_VERSION: 2.49.1
+      XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+      NSUnbufferedIO: "YES"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check Xcode
+        run: |
+          set -euo pipefail
+          test -d "$DEVELOPER_DIR" || { echo "::error::Xcode 27.3 is not on this image"; ls /Applications | grep Xcode; exit 1; }
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Generate the Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Get the iOS 26.5 simulator
+        if: env.SUITE == 'ios26'
+        run: xcodebuild -downloadPlatform iOS -buildVersion 26.5
+
+      - name: Pick simulators
+        id: sims
+        run: |
+          set -euo pipefail
+          if [[ "$SUITE" == ios26 ]]; then major=26; else major=27; fi
+          xcrun simctl list devices available --json > "$RUNNER_TEMP/sims.json"
+          pick() { # newest runtime of this major version; first device whose name matches
+            jq -r --arg major "$major" --arg re "$1" '
+              [ .devices | to_entries[]
+                | (.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)")?) as $v
+                | select($v != null and $v.a == $major)
+                | .value[] | select(.name | test($re))
+                | {minor: ($v.b | tonumber), udid, name} ]
+              | sort_by(-.minor) | .[0].udid // empty' "$RUNNER_TEMP/sims.json"
+          }
+          iphone=$(pick '^iPhone 17$'); ipad=$(pick '^iPad \(A16\)$')
+          [[ -n "$iphone" && -n "$ipad" ]] || { echo "::error::No matching simulator"; xcrun simctl list devices available; exit 1; }
+          { echo "iphone=$iphone"; echo "ipad=$ipad"; } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Build once
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          # Ad-hoc identity "-" needs no Apple account. It keeps entitlements such as the App Group.
+          xcodebuild build-for-testing \
+            -project iMusic.xcodeproj -scheme iMusic \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/Build.xcresult \
+            ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            | xcbeautify --renderer github-actions
+
+      - name: Test on iPhone
+        id: iphone
+        env:
+          UDID: ${{ steps.sims.outputs.iphone }}
+        run: |
+          set -euo pipefail
+          only=(-only-testing:iMusicTests -only-testing:iMusicUITests/SmokeTests)
+          if [[ "$SUITE" == full ]]; then only=(); fi
+          xcodebuild test-without-building \
+            -project iMusic.xcodeproj -scheme iMusic \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/iPhone.xcresult \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
+            ${only[@]+"${only[@]}"} \
+            | xcbeautify --renderer github-actions
+
+      - name: Test on iPad
+        # Runs even when the iPhone tests failed, so one run shows both results.
+        if: ${{ !cancelled() && steps.iphone.outcome != 'skipped' }}
+        env:
+          UDID: ${{ steps.sims.outputs.ipad }}
+        run: |
+          set -euo pipefail
+          only=(-only-testing:iMusicUITests/SmokeTests)
+          if [[ "$SUITE" == full ]]; then only=(-only-testing:iMusicUITests); fi
+          xcodebuild test-without-building \
+            -project iMusic.xcodeproj -scheme iMusic \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/iPad.xcresult \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
+            "${only[@]}" \
+            | xcbeautify --renderer github-actions
+
+      - name: Refuse an empty test run
+        run: |
+          set -euo pipefail
+          for device in iPhone iPad; do
+            n=$(xcrun xcresulttool get test-results summary --path "build/$device.xcresult" | jq '.passedTests')
+            echo "$device: $n passed"
+            (( n > 0 )) || { echo "::error::No test passed on $device. Check the -only-testing names."; exit 1; }
+          done
+
+      - name: Export screenshots
+        if: failure()
+        run: |
+          for device in iPhone iPad; do
+            [[ -d "build/$device.xcresult" ]] || continue
+            xcrun xcresulttool export attachments --path "build/$device.xcresult" --output-path "build/screenshots/$device" || true
+          done
+          # An .xcresult is a folder with many files. One archive uploads faster.
+          cd build && find . -maxdepth 1 -name '*.xcresult' -print0 | xargs -0 tar -czf xcresults.tar.gz || true
+
+      - name: Upload results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ needs.changes.outputs.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/xcresults.tar.gz
+            build/screenshots/
+          if-no-files-found: warn
+          retention-days: 5
+
+  gate:
+    # The only check to mark as required. A skipped job counts as fine, a failed or cancelled one does not.
+    name: ci-gate
+    if: always()
+    needs: [changes, core, app]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check every job
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+        run: |
+          echo "changes, core, app: $RESULTS"
+          [[ "$CHANGES" == success ]] || exit 1
+          for r in $RESULTS; do
+            [[ "$r" == success || "$r" == skipped ]] || exit 1
+          done

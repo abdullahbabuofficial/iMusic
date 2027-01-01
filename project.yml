@@ -1,0 +1,118 @@
+# Makes iMusic.xcodeproj. Folders are listed, not files, so a new Swift file needs no change here.
+name: iMusic
+options:
+  minimumXcodeGenVersion: 2.45.0
+  deploymentTarget:
+    iOS: "26.1"
+  developmentLanguage: en
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    # Screens and player state are marked @MainActor by hand. Xcode's new default would put
+    # every database model on the main thread.
+    SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+    SWIFT_APPROACHABLE_CONCURRENCY: "NO"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Placeholder. The public name and the real identifier are the owner's decision (docs/PLAN.md).
+    APP_ID: com.example.localplayer
+  configs:
+    Release:
+      # Test songs and test switches never ship.
+      EXCLUDED_SOURCE_FILE_NAMES: Fixtures
+
+packages:
+  iMusicCore:
+    path: Packages/iMusicCore
+
+targets:
+  iMusic:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Core
+      - DesignSystem
+      - Features
+      - TestSupport
+      - path: Fixtures
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: iMusicCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: iMusic
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~iphone:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSAppleMusicUsageDescription: iMusic plays the songs already on this iPhone. Nothing is uploaded.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIBackgroundModes: [audio]
+        AVInitialRouteSharingPolicy: LongFormAudio
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Audio
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.audio]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID)
+        GENERATE_INFOPLIST_FILE: "NO"
+
+  iMusicTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [iMusicTests]
+    dependencies:
+      - target: iMusic
+      - package: iMusicCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).tests
+        GENERATE_INFOPLIST_FILE: "YES"
+
+  iMusicUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - iMusicUITests
+      - TestSupport/AccessibilityID.swift
+    dependencies:
+      - target: iMusic
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+
+schemes:
+  iMusic:
+    build:
+      targets:
+        iMusic: all
+        iMusicTests: [test]
+        iMusicUITests: [test]
+    test:
+      config: Debug
+      language: en
+      region: US
+      targets: [iMusicTests, iMusicUITests]
