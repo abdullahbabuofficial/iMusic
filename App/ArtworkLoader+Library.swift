@@ -8,7 +8,7 @@ extension ArtworkLoader {
                 guard let data = await musicApp.artwork(for: id, side: maxPixels) else { return nil }
                 return await UIImage(data: data)?.byPreparingForDisplay()
             }
-            return await downsample(artwork.url(for: key), maxPixels: maxPixels)
+            return await ArtworkLoader.downsample(artwork.url(for: key), maxPixels: maxPixels)
         }
     }
 }
