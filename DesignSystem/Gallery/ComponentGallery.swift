@@ -10,6 +10,8 @@ struct ComponentGallery: View {
     }
 
     var boards = Board.allCases
+    /// False when a test makes a picture of all of it.
+    var scrolls = true
 
     @State private var filter = 0
     @State private var isOn = true
@@ -17,12 +19,14 @@ struct ComponentGallery: View {
     @State private var elapsed = 98.0
 
     var body: some View {
-        ScrollView { content }
-            .background(Color.bgPrimary)
+        if scrolls {
+            ScrollView { content }.background(Color.bgPrimary)
+        } else {
+            content
+        }
     }
 
-    /// Without the scroll view, so a test can make a picture of all of it.
-    var content: some View {
+    private var content: some View {
         VStack(alignment: .leading, spacing: Spacing.s32) {
             ForEach(boards) { board in
                 VStack(alignment: .leading, spacing: Spacing.s16) {
@@ -155,7 +159,8 @@ struct ComponentGallery: View {
             PlayerControls(isPlaying: false, isLoading: true, isShuffled: false, repeatMode: .one, canGoBack: false, size: .compact,
                            onPlayPause: {}, onBack: {}, onNext: {}, onShuffle: {}, onRepeat: {})
         }
-        .padding(Spacing.s24)
+        .padding(.vertical, Spacing.s24)
+        .padding(.horizontal, Spacing.s12)
         .background { ArtworkGlow(color: RGBA(0x4E6FAE)) }
         .environment(\.colorScheme, .dark)
     }

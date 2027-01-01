@@ -228,9 +228,11 @@ struct ProgressBanner: View {
     var onOpen: (() -> Void)?
     /// Shown after a scan that stopped.
     var onRetry: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 14) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 14))
+        layout {
             if let onOpen {
                 Button(action: onOpen) { info }.buttonStyle(.pressable)
             } else {
@@ -252,7 +254,7 @@ struct ProgressBanner: View {
 
     private var info: some View {
         HStack(spacing: 14) {
-            mark.frame(width: 36, height: 36)
+            if !typeSize.stacksRows { mark.frame(width: 36, height: 36) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(phase.title).typeStyle(.headline).foregroundStyle(Color.labelPrimary)
                 Text(phase.detail).typeStyle(.footnote).monospacedDigit().foregroundStyle(Color.labelSecondary)
@@ -387,7 +389,7 @@ struct SettingsRow: View {
             if let systemImage {
                 Image(systemName: systemImage)
                     .foregroundStyle(isDestructive ? Color.statusError : Color.labelPrimary)
-                    .frame(width: 28)
+                    .frame(minWidth: 28)
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: Spacing.s2) {

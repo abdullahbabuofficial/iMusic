@@ -30,6 +30,7 @@ private struct GlassModifier<S: InsettableShape>: ViewModifier {
             shape.strokeBorder(reduceTransparency ? Color.separator : Color.glassStroke, lineWidth: contrast == .increased ? 1 : 0.5)
                 .allowsHitTesting(false)
         }
+        .modifier(DarkOnArt(isOn: kind == .onArt))
     }
 
     private var tint: Color {
@@ -39,6 +40,14 @@ private struct GlassModifier<S: InsettableShape>: ViewModifier {
         case .onArt: .glassOnArt
         }
     }
+}
+
+/// Controls on the player are white, so their glass must be the dark one in every appearance.
+private struct DarkOnArt: ViewModifier {
+    let isOn: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View { content.environment(\.colorScheme, isOn ? .dark : colorScheme) }
 }
 
 enum Elevation: Sendable { case card, control, artwork }
@@ -68,6 +77,16 @@ extension View {
     }
 
     func elevation(_ elevation: Elevation) -> some View { modifier(ElevationModifier(elevation: elevation)) }
+}
+
+extension View {
+    /// For rows in a plain `List`: the 20 point margin and 60 point height of Figma, on the page color.
+    /// Give the list itself `.scrollContentBackground(.hidden)` and `.background(Color.bgPrimary)`.
+    func libraryListRow() -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: Spacing.s20, bottom: 0, trailing: Spacing.s20))
+            .listRowBackground(Color.bgPrimary)
+            .listRowSeparatorTint(.separator)
+    }
 }
 
 extension DynamicTypeSize {

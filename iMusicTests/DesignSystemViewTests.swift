@@ -15,7 +15,7 @@ final class DesignSystemViewTests: XCTestCase {
     }
 
     @MainActor private func makeHost(_ board: ComponentGallery.Board, _ setting: Setting) -> UIHostingController<AnyView> {
-        let view = ComponentGallery(boards: [board]).content.dynamicTypeSize(setting.textSize)
+        let view = ComponentGallery(boards: [board], scrolls: false).dynamicTypeSize(setting.textSize)
         let host = UIHostingController(rootView: AnyView(view))
         host.safeAreaRegions = []
         return host

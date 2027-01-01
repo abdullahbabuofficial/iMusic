@@ -61,7 +61,7 @@ struct PlayerControls: View {
                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                 .opacity(isLoading ? 0 : 1)
                 .overlay { if isLoading { ProgressView().controlSize(.large).tint(.labelOnArt) } }
-                .frame(width: side, height: side)
+                .frame(minWidth: 64, maxWidth: side, minHeight: side)
         }
         .buttonStyle(.pressable)
         .accessibilityLabel(isPlaying ? Text("Pause") : Text("Play"))

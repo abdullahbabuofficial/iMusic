@@ -53,14 +53,14 @@ struct SongRow<Actions: View>: View {
         HStack(spacing: Spacing.s12) {
             if !stacked { SongArtwork(song: song) }
             VStack(alignment: .leading, spacing: Spacing.s2) {
-                HStack(spacing: Spacing.s8) {
-                    if stacked && song.playback != .none { PlayingSymbol(isPlaying: song.playback == .playing) }
-                    Text(song.title)
-                        .typeStyle(song.playback == .none ? .bodyMedium : .bodyStrong)
-                        .foregroundStyle(titleColor)
-                        .lineLimit(stacked ? nil : 2)
-                        .fixedSize(horizontal: false, vertical: true)
+                if stacked && song.playback != .none {
+                    PlayingSymbol(isPlaying: song.playback == .playing).foregroundStyle(Color.accentDefault)
                 }
+                Text(song.title)
+                    .typeStyle(song.playback == .none ? .bodyMedium : .bodyStrong)
+                    .foregroundStyle(titleColor)
+                    .lineLimit(stacked ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
                 details(stacked: stacked)
             }
             .padding(.vertical, Spacing.s8)

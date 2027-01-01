@@ -43,6 +43,7 @@ struct SongsView: View {
             List(songs) { song in
                 SongRow(SongRowContent(song))
                     .accessibilityIdentifier(AccessibilityID.songRow(song.fileName))
+                    .libraryListRow()
                     .swipeActions {
                         Button("Remove", systemImage: "trash", role: .destructive) { remove(song) }
                     }

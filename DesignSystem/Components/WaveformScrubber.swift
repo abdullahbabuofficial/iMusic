@@ -21,6 +21,7 @@ struct WaveformScrubber: View {
     @State private var width: CGFloat = 0
     @GestureState private var isTouched = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorSchemeContrast) private var contrast
     @ScaledMetric(relativeTo: .footnote) private var waveHeight: CGFloat = 48
 
@@ -112,18 +113,28 @@ struct WaveformScrubber: View {
     }
 
     private var times: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.s8) {
-            Text(SongTime.shown(duration == nil ? nil : shown))
-            Spacer(minLength: 0)
-            Text(SongTime.left(elapsed: shown, duration: duration))
+        VStack(spacing: Spacing.s4) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.s8) {
+                Text(SongTime.shown(duration == nil ? nil : shown)).fixedSize()
+                Spacer(minLength: 0)
+                if !typeSize.isAccessibilitySize {
+                    noteText.lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                }
+                Text(SongTime.left(elapsed: shown, duration: duration)).fixedSize()
+            }
+            if typeSize.isAccessibilitySize { noteText }
         }
         .typeStyle(.footnoteStrong)
         .monospacedDigit()
         .foregroundStyle(color)
-        .overlay {
-            if let caption = note { Text(caption).typeStyle(.time).foregroundStyle(color.opacity(GlowColors.secondaryOpacity)).lineLimit(1) }
-        }
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+    }
+
+    @ViewBuilder private var noteText: some View {
+        if let note {
+            Text(note).typeStyle(.time).foregroundStyle(color.opacity(GlowColors.secondaryOpacity)).multilineTextAlignment(.center)
+        }
     }
 
     /// The caption, or how fine the finger seeks right now.

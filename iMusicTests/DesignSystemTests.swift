@@ -42,9 +42,9 @@ struct DesignTokenTests {
             for green in stride(from: 0.0, through: 1, by: 0.2) {
                 for blue in stride(from: 0.0, through: 1, by: 0.2) {
                     let glow = GlowColors(RGBA(red: red, green: green, blue: blue))
-                    for back in [glow.top, glow.middle, glow.bottom] {
-                        let button = ColorToken.glassOnArt.rgba(.dark).over(back)
-                        #expect(RGBA(0xFFFFFF, GlowColors.secondaryOpacity).contrast(on: button) >= 4.5)
+                    for back in [glow.top, glow.middle, glow.bottom].map({ RGBA(0xFFFFFF, GlowColors.bloomOpacity).over($0) }) {
+                        #expect(RGBA(0xFFFFFF, GlowColors.secondaryOpacity).contrast(on: back) >= 4.5)
+                        #expect(RGBA(0xFFFFFF).contrast(on: ColorToken.glassOnArt.rgba(.dark).over(back)) >= 4.5)
                     }
                     // The part of the waveform that has not played is at 40%.
                     #expect(RGBA(0xFFFFFF, 0.4).contrast(on: glow.middle) >= 3)

@@ -4,27 +4,40 @@ struct GlowColors: Hashable, Sendable {
 
     /// Second-line text on the player, such as the artist: white at this opacity.
     static let secondaryOpacity = 0.72
-    /// No cover, or a cover without color. From the Figma placeholder.
+    /// No cover. Close to the Figma placeholder.
     static let neutral = GlowColors(RGBA(0x3C384A))
 
-    /// Darkens the color until white text, and white at 72%, reach 4.5:1 on the lightest part.
+    /// The light behind the cover, white at this opacity.
+    static let bloomOpacity = 0.07
+
+    /// Darkens the color until text is clear on the lightest part: see `isClear`.
     init(_ cover: RGBA) {
-        var top = RGBA(red: cover.red, green: cover.green, blue: cover.blue)
-        // Light controls sit on glass that makes the background a little lighter, so leave room for it.
-        while Self.lightestBackground(top).contrast(with: Self.secondaryOpacity) < 4.5, top.luminance > 0.001 {
-            top = top.scaled(0.94)
-        }
+        // A darker color looks grayer, so it starts a little stronger.
+        var top = cover.vivid(1.5)
+        while !Self.isClear(top), top.luminance > 0.001 { top = top.scaled(0.96) }
         self.top = top
-        middle = top.scaled(0.58)
+        middle = top.scaled(0.54)
         bottom = top.scaled(0.28)
     }
 
-    private static func lightestBackground(_ top: RGBA) -> RGBA { ColorToken.glassOnArt.values.dark.over(top) }
+    /// White at 72% on the background, and white on a glass button that lies on it, both 4.5:1.
+    static func isClear(_ background: RGBA) -> Bool {
+        let lit = RGBA(0xFFFFFF, bloomOpacity).over(background)
+        let button = ColorToken.glassOnArt.values.dark.over(lit)
+        return lit.contrast(with: secondaryOpacity) >= 4.5 && button.contrast(with: 1) >= 4.5
+    }
 }
 
 private extension RGBA {
     /// Contrast of white at an opacity on this color.
     func contrast(with whiteOpacity: Double) -> Double { RGBA(0xFFFFFF, whiteOpacity).contrast(on: self) }
+
+    /// More color, the same brightness. Gray stays gray.
+    func vivid(_ amount: Double) -> RGBA {
+        let gray = (red + green + blue) / 3
+        func push(_ part: Double) -> Double { min(1, max(0, gray + (part - gray) * amount)) }
+        return RGBA(red: push(red), green: push(green), blue: push(blue))
+    }
 }
 
 enum CoverColor {

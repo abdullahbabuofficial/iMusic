@@ -132,7 +132,7 @@ struct ArtworkGlow: View {
                 ], startPoint: .top, endPoint: .bottom)
                 .overlay {
                     // The light behind the cover. Faint enough to keep every contrast rule.
-                    RadialGradient(colors: [.white.opacity(0.07), .clear], center: UnitPoint(x: 0.45, y: 0.3),
+                    RadialGradient(colors: [.white.opacity(GlowColors.bloomOpacity), .clear], center: UnitPoint(x: 0.45, y: 0.3),
                                    startRadius: 0, endRadius: 320)
                 }
             }
