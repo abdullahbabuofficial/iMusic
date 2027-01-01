@@ -1,5 +1,6 @@
 import Foundation
 import iMusicCore
+import Observation
 
 /// Builds the services once and hands them out.
 @MainActor
@@ -13,20 +14,28 @@ final class AppContainer {
     let analysisStore: AnalysisStore
     let analysis: AnalysisQueue
     private var background: Task<Void, Never>?
+    private var listening: Task<Void, Never>?
+    let player: PlaybackController
+    private let session = AudioSessionController()
+    private let nowPlaying: NowPlayingBridge
 
     init() throws {
         var inMemory = false
         var musicFolder: URL?
+        var playerFolder = QueueStore.defaultFolder()
         #if DEBUG
         if let test = TestLaunch() {
             inMemory = true
             musicFolder = try test.makeMusicFolder()
+            playerFolder = URL.temporaryDirectory.appending(path: "Player-\(UUID().uuidString)", directoryHint: .isDirectory)
         }
         #endif
         let folder = try musicFolder ?? FolderAccess.defaultImportedFolder()
-        store = LibraryStore(container: try LibraryStore.makeContainer(inMemory: inMemory))
+        let library = try LibraryStore.makeContainer(inMemory: inMemory)
+        store = LibraryStore(container: library)
         folders = FolderAccess(store: store, importedFolder: folder)
-        scanner = LibraryScanner(store: store, access: folders, artwork: ArtworkStore(folder: ArtworkStore.defaultFolder()))
+        let artwork = ArtworkStore(folder: ArtworkStore.defaultFolder())
+        scanner = LibraryScanner(store: store, access: folders, artwork: artwork)
         importer = ImportService(store: store, scanner: scanner, folder: folder)
 
         // A test library is new each time, so it must not touch the files of the real one.
@@ -39,11 +48,22 @@ final class AppContainer {
         analysis = AnalysisQueue(store: analysisStore, analyzer: AudioAnalyzer(conditions: conditions),
                                  songs: LibrarySongFiles(store: store, access: folders, musicApp: musicApp),
                                  conditions: conditions)
+
+        let playback = LibraryPlayback(store: store, folders: folders,
+                                       catalog: PlaybackCatalog(container: library, levels: analysisStore))
+        player = PlaybackController(renderer: EngineRenderer(activateSession: AudioSessionController.activate),
+                                    files: playback, library: playback, saved: QueueStore(folder: playerFolder))
+        nowPlaying = NowPlayingBridge(player: player) { artwork.url(for: $0) }
+        session.start()
+        player.follow(session: session.events)
+        nowPlaying.start()
     }
 
-    /// Finishes removals left over from the last launch, then looks for changes in every source.
+    /// Finishes removals left over from the last launch, brings back the queue, then looks for
+    /// changes in every source.
     func start() async {
         try? await store.finishRemovals(olderThan: 0)
+        await player.restore()
         #if DEBUG
         if TestLaunch() != nil { _ = try? await store.addSource(kind: .imported, name: "iMusic") }
         #endif
@@ -56,6 +76,11 @@ final class AppContainer {
     /// Runs for as long as the app, not for one window.
     private func followChanges() {
         guard background == nil else { return }
+        listening = Task { [player, analysis] in
+            // The playing song is measured first, then the next ones: for the waveform and the volume.
+            let songs = Observations { ([player.current?.id], player.upcoming.prefix(2).map(\.song.id)) }
+            for await (current, next) in songs { await analysis.setPlaying(current.first ?? nil, next: next) }
+        }
         background = Task(priority: .utility) { [store, musicAppSync, analysis] in
             let changes = await store.changes()
             async let music: Void = musicAppSync.follow()

@@ -1,0 +1,77 @@
+import Foundation
+import iMusicCore
+import SwiftData
+
+/// What the library knows about one song, for playing it.
+struct PlaybackRecord: Sendable {
+    var locationKey: String
+    var source: SourceInfo?
+    var availability: Availability
+    var place: AlbumPlace?
+    /// Match Song Volume: what to multiply the samples by. 1 until the song, or its whole album, is measured.
+    var gain: Float
+}
+
+/// Reads for the player, and never writes. No model object leaves it.
+///
+/// Each read uses a new context, so it always sees what LibraryStore saved last.
+actor PlaybackCatalog {
+    private let container: ModelContainer
+    private let levels: AnalysisStore
+
+    init(container: ModelContainer, levels: AnalysisStore) {
+        self.container = container
+        self.levels = levels
+    }
+
+    func rows(_ ids: [UUID]) throws -> [UUID: TrackRow] {
+        let context = ModelContext(container)
+        var rows: [UUID: TrackRow] = [:]
+        for batch in ids.batches(of: 200) {
+            for track in try context.fetch(Self.tracks(batch)) { rows[track.id] = track.row }
+        }
+        return rows
+    }
+
+    func existing(_ ids: Set<UUID>) throws -> Set<UUID> {
+        let context = ModelContext(container)
+        var found: Set<UUID> = []
+        for batch in Array(ids).batches(of: 200) {
+            var fetch = Self.tracks(batch)
+            fetch.propertiesToFetch = [\.id]
+            found.formUnion(try context.fetch(fetch).map(\.id))
+        }
+        return found
+    }
+
+    func record(_ id: UUID) async throws -> PlaybackRecord? {
+        let context = ModelContext(container)
+        guard let track = try context.fetch(Self.tracks([id])).first else { return nil }
+        var source: SourceInfo?
+        if let sourceID = track.sourceID {
+            source = try context.fetch(FetchDescriptor<MusicSource>(predicate: #Predicate { $0.id == sourceID })).first?.info
+        }
+        var place: AlbumPlace?
+        var album: [UUID] = []
+        if let albumID = track.albumID {
+            place = AlbumPlace(album: albumID, disc: track.discNumber, track: track.trackNumber)
+            let ready = Availability.ready.rawValue
+            var songs = FetchDescriptor<Track>(predicate: #Predicate {
+                $0.albumID == albumID && $0.availabilityRaw == ready && $0.removalRequestedAt == nil
+            })
+            songs.propertiesToFetch = [\.id]
+            album = try context.fetch(songs).map(\.id)
+        }
+        let key = track.locationKey, availability = track.availability
+        // One gain for a whole album, so the level never jumps at a join.
+        let decibels = album.count > 1
+            ? VolumeMatch.albumGain(for: await levels.levels(for: album))
+            : VolumeMatch.gain(for: await levels.levels(for: [id]).first ?? nil)
+        return PlaybackRecord(locationKey: key, source: source, availability: availability,
+                              place: place, gain: VolumeMatch.factor(decibels: decibels))
+    }
+
+    private static func tracks(_ ids: [UUID]) -> FetchDescriptor<Track> {
+        FetchDescriptor<Track>(predicate: #Predicate { ids.contains($0.id) && $0.removalRequestedAt == nil })
+    }
+}
