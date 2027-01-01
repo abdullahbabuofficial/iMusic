@@ -30,6 +30,7 @@ struct LiveScrubber: View {
                 player.seek(to: $0)
             }
         }
+        .accessibilityIdentifier(peaks == nil ? AccessibilityID.playerLine : AccessibilityID.playerWaveform)
         .task(id: song.id) {
             peaks = nil
             // Listen first, so a result that comes in between is not missed.

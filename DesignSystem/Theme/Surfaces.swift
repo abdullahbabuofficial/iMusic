@@ -87,6 +87,11 @@ extension View {
             .listRowBackground(Color.clear)
             .listRowSeparatorTint(.separator)
     }
+
+    /// For a row of a grouped list that sets its own height. The system would add 30 points to it.
+    func settingsListRow() -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: Spacing.s16, bottom: 0, trailing: Spacing.s16))
+    }
 }
 
 extension DynamicTypeSize {

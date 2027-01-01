@@ -125,6 +125,7 @@ struct PlaylistView: View {
                     .libraryListRow()
             }
         }
+        .coverLight(detail.playlist.coverKeys.first, title: detail.playlist.name)
         .libraryList()
         .navigationTitle(detail.playlist.name)
         .toolbar {

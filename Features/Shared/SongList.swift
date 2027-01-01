@@ -131,6 +131,7 @@ struct AlbumLink: View {
                       artworkKey: album.artworkKey, spokenDetail: CountText.songs(album.songCount))
         }
         .buttonStyle(.pressable)
+        .navigationLinkIndicatorVisibility(.hidden) // a list adds an arrow beside every cover
         .contextMenu {
             Button("Play", systemImage: "play") { run { model.player.play($0, shuffled: false) } }
             Button("Shuffle", systemImage: "shuffle") { run { model.player.play($0, shuffled: true) } }

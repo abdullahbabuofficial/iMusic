@@ -38,7 +38,9 @@ struct AnalysisDecodingTests {
     }
 
     /// Both are a sine of 294 Hz that starts at zero and lasts 529,200 samples.
-    /// The player reads with AVAudioFile and the analyzer with AVAssetReader, so both are measured.
+    /// The player reads with AVAudioFile, which gives the same number every time, so that one is exact.
+    /// The analyzer reads with AVAssetReader, which returned 529,200 on one run and 529,729 on another:
+    /// up to one MP3 frame (1,152 samples) more does not change the loudness or the waveform.
     @Test("MP3: the trim never cuts into the music", arguments: [("mp3.mp3", -21.86), ("lame.mp3", -22.35)])
     func mp3(file: String, loudness: Double) async throws {
         let song = try fixture(file)
@@ -48,7 +50,7 @@ struct AnalysisDecodingTests {
         // Nobody had published these numbers for iOS, so they are kept with the test result.
         let note = "\(file): reader \(read.count) from \(readOffset), player \(played.count) from \(playedOffset), trim \(result.trim)"
         Attachment.record(note, named: "mp3-trim-\(file).txt")
-        #expect(Int64(read.count) == result.decodedFrames)
+        #expect((529_200...530_352).contains(result.decodedFrames), "\(note), measured \(result.decodedFrames)")
         #expect(result.trim.start <= playedOffset, "\(note)")
         #expect(played.count - result.trim.start - result.trim.end == 529_200, "\(note)")
         #expect(abs(try #require(result.loudness) - loudness) < 0.1)
@@ -89,7 +91,9 @@ struct AnalysisDecodingTests {
     @Test("The real phone state can be read")
     @MainActor
     func device() {
-        let conditions = DeviceConditions()
+        let conditions = DeviceConditions(), process = ProcessInfo.processInfo
+        Attachment.record("measuring allowed: \(conditions.allowsAnalysis), low power: \(process.isLowPowerModeEnabled), heat: \(process.thermalState.rawValue)",
+                          named: "phone-state.txt")
         #expect(conditions.allowsAnalysis || !conditions.allowsBackfill)
     }
 

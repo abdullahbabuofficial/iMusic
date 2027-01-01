@@ -12,6 +12,9 @@ enum AccessibilityID {
     static let miniPlayer = "player.mini"
     static let player = "player.screen"
     static let playerTitle = "player.title"
+    /// The position before and after the song was measured.
+    static let playerLine = "player.line"
+    static let playerWaveform = "player.waveform"
     static let playerClose = "player.close"
     static let playerQueue = "player.queue"
     static let playerLyrics = "player.lyrics"

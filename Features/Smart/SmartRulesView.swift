@@ -91,12 +91,17 @@ struct SmartRulesView: View {
     }
 
     private var addMenu: some View {
-        Menu("Add Rule", systemImage: "plus") {
+        Menu {
             ForEach(Array(SmartRules.Condition.examples.enumerated()), id: \.offset) { _, example in
                 Button(example.title) { lines.append(Line(condition: example)) }
             }
+        } label: {
+            // The whole row opens the menu, not only the words.
+            Label("Add Rule", systemImage: "plus")
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                .contentShape(.rect)
         }
-        .frame(minHeight: Spacing.touchTarget)
+        .settingsListRow()
     }
 
     private func save() {

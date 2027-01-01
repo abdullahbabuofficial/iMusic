@@ -27,7 +27,9 @@ final class JourneyTests: AppTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'No lyrics in this file'")).firstMatch.waitForExistence(timeout: 10))
         keepScreenshot("lyrics")
         element(AccessibilityID.playerLyrics, in: app).tap() // closes the panel
-        sleep(6) // the waveform is measured while the song plays
+        // The test songs last 12 seconds. A paused one stays, so there is time to measure it.
+        element(AccessibilityID.player, in: app).buttons["Pause"].firstMatch.tap()
+        XCTAssertTrue(element(AccessibilityID.playerWaveform, in: app).waitForExistence(timeout: 90), "the song was never measured")
         keepScreenshot("player with waveform")
 
         element(AccessibilityID.playerClose, in: app).tap()
@@ -79,6 +81,7 @@ final class JourneyTests: AppTestCase {
         XCTAssertTrue(name.waitForExistence(timeout: 20))
         name.tap()
         name.typeText("Best sound")
+        name.typeText("\n") // closes the keyboard
         app.buttons["Add Rule"].firstMatch.tap()
         app.buttons["Hi-Res"].firstMatch.tap()
         keepScreenshot("rules")

@@ -16,7 +16,7 @@ protocol AudioAnalyzing: Sendable {
 
 /// Decodes a song once and measures everything on the way. It reads the file and never changes it.
 struct AudioAnalyzer: AudioAnalyzing {
-    /// The player must decode with these same settings, or the saved frame count and trim do not fit.
+    /// Only for measuring. The player reads with `AVAudioFile`, so the trim is counted with that.
     static var decoderSettings: [String: Any] {
         [AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
          AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false, AVNumberOfChannelsKey: 2]
@@ -31,7 +31,7 @@ struct AudioAnalyzer: AudioAnalyzing {
             let (meter, sampleRate) = try await measure(url)
             guard FileStamp(url) == stamp else { throw AnalysisProblem.paused } // replaced while we read it
             return TrackAnalysis(source: stamp, peaks: meter.peaks, level: meter.level, sampleRate: sampleRate,
-                                 decodedFrames: meter.frames, trim: trim(url, decoded: meter.frames))
+                                 decodedFrames: meter.frames, trim: trim(url))
         } catch let problem as AnalysisProblem {
             throw problem
         } catch is CancellationError {
@@ -77,15 +77,19 @@ struct AudioAnalyzer: AudioAnalyzing {
     }
 
     /// Only MP3 needs this. iOS handles the padding of every other format.
-    private func trim(_ url: URL, decoded: Int64) -> ExtraTrim {
+    ///
+    /// It counts what the player gets. `AVAssetReader` is no help here: for the same file it returns
+    /// 529 samples more on some runs, and a trim from that number would cut into the music.
+    private func trim(_ url: URL) -> ExtraTrim {
         guard url.isFileURL, url.pathExtension.lowercased() == "mp3",
+              let played = try? AVAudioFile(forReading: url).length,
               let file = try? FileHandle(forReadingFrom: url) else { return .none }
         defer { try? file.close() }
         let header = try? MP3Header { offset, count in
             try file.seek(toOffset: offset)
             return try file.read(upToCount: count) ?? Data()
         }
-        return header?.extraTrim(decoded: decoded) ?? .none
+        return header?.extraTrim(decoded: played) ?? .none
     }
 }
 

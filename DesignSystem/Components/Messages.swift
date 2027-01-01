@@ -346,7 +346,9 @@ struct SettingsRow: View {
     var action: () -> Void = {}
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    var body: some View {
+    var body: some View { row.settingsListRow() }
+
+    @ViewBuilder private var row: some View {
         switch trailing {
         case .toggle(let isOn):
             Toggle(isOn: isOn) { name }

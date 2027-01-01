@@ -27,7 +27,8 @@ struct SettingsView: View {
                         .tint(.accentFill)
                         .accessibilityValue(crossfade == 0 ? Text("Off, gapless") : Text("\(Int(crossfade)) seconds"))
                 }
-                .padding(.vertical, Spacing.s8)
+                .padding(.vertical, Spacing.s12)
+                .settingsListRow()
                 SettingsRow(title: "Match song volume", trailing: .toggle($matchesVolume))
             } header: {
                 Text("Playback")
@@ -39,6 +40,7 @@ struct SettingsView: View {
                     ForEach(Theme.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .frame(minHeight: 52)
+                .settingsListRow()
             }
             Section {
                 SettingsRow(title: "About iMusic", systemImage: "info.circle", trailing: .value("")) { model.open(.about) }
@@ -65,10 +67,11 @@ struct SourcesView: View {
                 ForEach(sources) { source in
                     FolderLine(name: source.displayName, detail: source.detail,
                                symbol: source.kind == .mediaLibrary ? "music.note.house" : source.kind == .imported ? "iphone" : "folder", isWarning: !source.isConnected)
+                        .settingsListRow()
                 }
-                Button("Link a Folder", systemImage: "folder.badge.plus") { model.isPickingFolder = true }.frame(minHeight: 52)
+                Button("Link a Folder", systemImage: "folder.badge.plus") { model.isPickingFolder = true }.frame(minHeight: 52).settingsListRow()
                 if !sources.contains(where: { $0.kind == .mediaLibrary }) {
-                    Button("Songs from the Music App", systemImage: "music.note.house") { model.connectMusicApp() }.frame(minHeight: 52)
+                    Button("Songs from the Music App", systemImage: "music.note.house") { model.connectMusicApp() }.frame(minHeight: 52).settingsListRow()
                 }
             }
         } empty: {

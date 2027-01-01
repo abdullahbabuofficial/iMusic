@@ -60,7 +60,7 @@ class AppTestCase: XCTestCase {
     @MainActor func auditTwice(_ app: XCUIApplication) throws {
         @MainActor func problems() throws -> Set<String> {
             var found: Set<String> = []
-            try app.performAccessibilityAudit { issue in
+            try audit(app) { issue in
                 // Without an element it is about the system's glass bar, with a row passing behind it.
                 // The contrast of our own colors is tested in DesignSystemTests.
                 if issue.auditType == .contrast && issue.element == nil { return true }
@@ -74,6 +74,19 @@ class AppTestCase: XCTestCase {
         let both = first.intersection(try problems())
         print("AUDIT once: \(first) twice: \(both)")
         XCTAssertTrue(both.isEmpty, both.sorted().joined(separator: "\n"))
+    }
+
+    /// The audit tool now and then says "Invalid target app" (-902) about an app that runs.
+    /// That is asked once more. An app that stopped is a failure.
+    @MainActor private func audit(_ app: XCUIApplication, _ issue: @escaping (XCUIAccessibilityAuditIssue) throws -> Bool) throws {
+        do {
+            try app.performAccessibilityAudit(for: .all, issue)
+        } catch let error as NSError where error.domain == "com.apple.accessibilityAudit" && error.code == -902 {
+            XCTAssertEqual(app.state, .runningForeground, "the app stopped during the audit")
+            print("AUDIT asked again: \(error.localizedDescription)")
+            app.activate()
+            try app.performAccessibilityAudit(for: .all, issue)
+        }
     }
 
     /// Saved with the results of every run, so a person can look at the real screens.

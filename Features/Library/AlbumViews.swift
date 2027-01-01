@@ -68,6 +68,7 @@ struct AlbumView: View {
                 .listRowSeparator(.hidden)
                 .libraryListRow()
         }
+        .coverLight(detail.album.artworkKey, title: detail.album.title)
         .libraryList()
         .navigationTitle(detail.album.title)
     }
@@ -91,9 +92,6 @@ struct CoverHeader: View {
     var openSubtitle: (() -> Void)?
     let songs: [TrackRow]
 
-    @State private var light: RGBA?
-    @Environment(\.artworkLoader) private var loader
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 224
 
     var body: some View {
@@ -122,20 +120,54 @@ struct CoverHeader: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, Spacing.s16)
         .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 0, leading: Spacing.s20, bottom: 0, trailing: Spacing.s20))
-        .listRowBackground(background)
-        .task(id: artworkKeys.first) {
-            guard let key = artworkKeys.first else { return }
-            light = await loader.mainColor(key)
-        }
+        .libraryListRow()
     }
+}
 
-    @ViewBuilder private var background: some View {
-        if let light, !reduceTransparency {
-            LinearGradient(colors: [light.color.opacity(0.32), .clear], startPoint: .top, endPoint: .bottom).accessibilityHidden(true)
-        } else {
-            Color.clear
-        }
+extension View {
+    /// For a list that starts with a `CoverHeader`. Put it before `libraryList()`.
+    func coverLight(_ artworkKey: String?, title: String) -> some View { modifier(CoverLight(artworkKey: artworkKey, title: title)) }
+}
+
+/// The light of the cover behind the top of the list and the bar. It moves with the list.
+/// The name appears in the bar when the big one has gone.
+private struct CoverLight: ViewModifier {
+    let artworkKey: String?
+    let title: String
+
+    @State private var light: RGBA?
+    @State private var scrolled: CGFloat = 0
+    @Environment(\.artworkLoader) private var loader
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// The height of the light, and about where the name is.
+    private let height: CGFloat = 520, nameEnds: CGFloat = 290
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: CGFloat.self) { [height] in
+                min(max($0.contentOffset.y + $0.contentInsets.top, 0), height)
+            } action: { _, now in scrolled = now }
+            .background(alignment: .top) {
+                if let light, !reduceTransparency {
+                    LinearGradient(colors: [light.color.opacity(0.36), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: height)
+                        .offset(y: -scrolled)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(title).typeStyle(.headline).lineLimit(1)
+                        .opacity(scrolled > nameEnds ? 1 : 0)
+                        .motion(.quick, value: scrolled > nameEnds)
+                        .accessibilityHidden(true) // the header says it
+                }
+            }
+            .task(id: artworkKey) {
+                light = if let artworkKey { await loader.mainColor(artworkKey) } else { nil }
+            }
     }
 }
 
