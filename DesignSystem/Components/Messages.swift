@@ -73,6 +73,8 @@ struct StateAction {
     let title: LocalizedStringResource
     var systemImage: String?
     var isLoading = false
+    /// For end-to-end tests.
+    var identifier = ""
     let run: () -> Void
 }
 
@@ -145,6 +147,7 @@ private struct StateScreen: View {
 
     private func button(_ action: StateAction, _ kind: ActionButton.Kind) -> some View {
         ActionButton(title: action.title, systemImage: action.systemImage, kind: kind, isLoading: action.isLoading, fillsWidth: true, action: action.run)
+            .accessibilityIdentifier(action.identifier)
     }
 
     private var covers: some View {

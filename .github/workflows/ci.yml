@@ -198,7 +198,6 @@ jobs:
           set -euo pipefail
           xcrun simctl bootstatus "$UDID" -b
           only=(-only-testing:iMusicUITests)
-          if [[ "$SUITE" != full ]]; then only=(-only-testing:iMusicUITests/SmokeTests); fi
           # The unit tests run here only: they do not depend on the screen.
           only+=(-only-testing:iMusicTests)
           xcodebuild test-without-building \

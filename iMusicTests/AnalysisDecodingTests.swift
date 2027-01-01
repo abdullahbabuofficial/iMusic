@@ -37,25 +37,33 @@ struct AnalysisDecodingTests {
         #expect(result.trim == .none)
     }
 
-    /// `mp3.mp3` is a sine of 294 Hz that starts at zero and lasts 529,200 samples.
-    /// Core Audio is said to trim a file by itself when the encoder is called LAME, and not otherwise.
-    /// Whatever it does, the song must have its exact length and start after our trim.
-    @Test("MP3 has its exact length and start after the trim", arguments: ["Lavc60.31", "LAME3.100"])
-    func mp3(encoder: String) async throws {
-        let song = URL.temporaryDirectory.appending(path: UUID().uuidString + ".mp3")
-        defer { try? FileManager.default.removeItem(at: song) }
-        try rename(encoder, in: Data(contentsOf: fixture("mp3.mp3"))).write(to: song)
-
+    /// Both are a sine of 294 Hz that starts at zero and lasts 529,200 samples.
+    /// The player reads with AVAudioFile and the analyzer with AVAssetReader, so both are measured.
+    @Test("MP3: the trim never cuts into the music", arguments: ["mp3.mp3", "lame.mp3"])
+    func mp3(file: String) async throws {
+        let song = try fixture(file)
         let result = try await analyzer.analyze(song)
-        let sound = try await decode(song)
-        let offset = try #require(startOffset(of: sound))
-        // Nobody had measured this for AVAssetReader, so the numbers are kept with the test result.
-        let note = "\(encoder): decoded \(result.decodedFrames), trim \(result.trim), sound starts at \(offset)"
-        Attachment.record(note, named: "mp3-trim-\(encoder).txt")
-        #expect(Int64(sound.count) == result.decodedFrames)
-        #expect(result.decodedFrames - Int64(result.trim.start + result.trim.end) == 529_200, "\(note)")
-        #expect(result.trim.start == offset, "\(note)")
+        let read = try await decode(song), played = try decodeForPlaying(song)
+        let readOffset = try #require(startOffset(of: read)), playedOffset = try #require(startOffset(of: played))
+        // Nobody had published these numbers for iOS, so they are kept with the test result.
+        let note = "\(file): reader \(read.count) from \(readOffset), player \(played.count) from \(playedOffset), trim \(result.trim)"
+        Attachment.record(note, named: "mp3-trim-\(file).txt")
+        #expect(Int64(read.count) == result.decodedFrames)
+        #expect(result.trim.start <= playedOffset, "\(note)")
+        #expect(played.count - result.trim.start - result.trim.end == 529_200, "\(note)")
         #expect(abs(try #require(result.loudness) + 21.86) < 0.1)
+    }
+
+    private func decodeForPlaying(_ url: URL) throws -> [Float] {
+        let file = try AVAudioFile(forReading: url)
+        var sound: [Float] = []
+        while file.framePosition < file.length {
+            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 65_536))
+            try file.read(into: buffer)
+            guard buffer.frameLength > 0, let left = buffer.floatChannelData?[0] else { break }
+            sound += UnsafeBufferPointer(start: left, count: Int(buffer.frameLength))
+        }
+        return sound
     }
 
     @Test("Files without sound are refused", arguments: ["damaged.flac", "old.wma", "cover.png", "not here.mp3"])

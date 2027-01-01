@@ -2,12 +2,25 @@
 enum AccessibilityID {
     static let libraryList = "library.list"
     static let libraryEmpty = "library.empty"
+    static let addMusic = "library.add"
     static let addFiles = "import.files"
     static let linkFolder = "import.folder"
     static let scanProgress = "scan.progress"
     static let undoMessage = "undo.message"
     static let undoButton = "undo.button"
 
+    static let miniPlayer = "player.mini"
+    static let player = "player.screen"
+    static let playerTitle = "player.title"
+    static let playerClose = "player.close"
+    static let playerQueue = "player.queue"
+    static let playerLyrics = "player.lyrics"
+    static let playerFavorite = "player.favorite"
+    static let newPlaylistName = "playlist.name"
+    static let newPlaylistSave = "playlist.save"
+
     /// `fileName` has no ending: a01.flac gives "song.row.a01".
     static func songRow(_ fileName: String) -> String { "song.row.\(fileName)" }
+    /// A line of the Library screen, such as "library.songs".
+    static func library(_ name: String) -> String { "library.\(name)" }
 }

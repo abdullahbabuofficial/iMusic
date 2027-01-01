@@ -77,7 +77,7 @@ struct ComponentGallery: View {
                 SongRow(song) {} actions: { Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {} }
                 Divider().overlay(Color.separator)
             }
-            ArtistRow(name: "Nora Vale", detail: "4 albums, 51 songs", artworkKey: "sun")
+            ArtistCell(name: "Nora Vale", detail: "4 albums, 51 songs", artworkKey: "sun")
             LoadingRows(count: 2)
         }
     }

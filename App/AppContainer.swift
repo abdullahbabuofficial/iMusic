@@ -15,6 +15,7 @@ final class AppContainer {
     let analysis: AnalysisQueue
     private var background: Task<Void, Never>?
     private var listening: Task<Void, Never>?
+    let artwork: ArtworkStore
     let player: PlaybackController
     private let session = AudioSessionController()
     private let nowPlaying: NowPlayingBridge
@@ -35,6 +36,7 @@ final class AppContainer {
         store = LibraryStore(container: library)
         folders = FolderAccess(store: store, importedFolder: folder)
         let artwork = ArtworkStore(folder: ArtworkStore.defaultFolder())
+        self.artwork = artwork
         scanner = LibraryScanner(store: store, access: folders, artwork: artwork)
         importer = ImportService(store: store, scanner: scanner, folder: folder)
 
@@ -57,6 +59,9 @@ final class AppContainer {
         session.start()
         player.follow(session: session.events)
         nowPlaying.start()
+        let settings = UserDefaults.standard
+        player.setMix(MixSettings(crossfade: settings.double(forKey: SettingKey.crossfade),
+                                  matchesVolume: settings.bool(forKey: SettingKey.matchesVolume)))
     }
 
     /// Finishes removals left over from the last launch, brings back the queue, then looks for

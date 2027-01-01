@@ -60,7 +60,7 @@ final class ArtworkLoader: Sendable {
 
     private static func name(_ key: String, _ size: Int) -> String { "\(key)@\(size)" }
 
-    @concurrent private static func downsample(_ url: URL, maxPixels: Int) async -> UIImage? {
+    @concurrent static func downsample(_ url: URL, maxPixels: Int) async -> UIImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

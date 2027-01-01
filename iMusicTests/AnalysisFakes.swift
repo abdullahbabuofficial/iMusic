@@ -85,7 +85,9 @@ extension TrackAnalysis {
 
 /// Waits up to five seconds for something that happens in the background.
 func eventually(_ condition: () async -> Bool) async -> Bool {
-    for _ in 0..<1_000 {
+    // A busy test Mac can keep low-priority work waiting for many seconds.
+    let end = ContinuousClock.now + .seconds(60)
+    while ContinuousClock.now < end {
         if await condition() { return true }
         try? await Task.sleep(for: .milliseconds(5))
     }

@@ -27,6 +27,11 @@ song long.mp3 200 12 44100 "A Very Long Song Title That Must Wrap or Truncate Cl
      "An Artist With a Long Name and Several Guests" "Formats" 6 Rock -c:a libmp3lame
 song short.wav 500 1 44100 "One Second" "Test Artist" "Formats" 7 Rock -c:a pcm_s16le
 
+# The same sine as mp3.mp3, from the real LAME encoder: iOS reads its padding data in another way. Needs lame.
+ff -f lavfi -i "sine=frequency=294:sample_rate=44100:duration=12" -ac 2 -c:a pcm_s16le "$OUT/.sine.wav"
+lame --quiet -b 128 --tt "LAME Made" --ta "Test Artist" --tl "Formats" --tn 8 "$OUT/.sine.wav" "$OUT/lame.mp3"
+rm "$OUT/.sine.wav"
+
 # Put the cover inside two files. Every other song tests the "no artwork" design
 for f in a01.flac mp3.mp3; do
   ff -i "$OUT/$f" -i "$OUT/cover.png" -map 0:a -map 1:v -c copy -disposition:v attached_pic "$OUT/tmp.${f##*.}"

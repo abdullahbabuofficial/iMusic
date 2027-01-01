@@ -47,7 +47,7 @@ struct AlbumCard: View {
 }
 
 /// Content only, like `AlbumCard`. In a `List`, `NavigationLink` adds the chevron.
-struct ArtistRow: View {
+struct ArtistCell: View {
     let name: String
     /// "4 albums, 51 songs".
     let detail: String

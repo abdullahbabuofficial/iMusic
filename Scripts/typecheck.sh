@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/app" "$WORK/out" "$WORK/tests"
-cp App/AppContainer.swift Core/*/*.swift Features/*/*Model.swift DesignSystem/*.swift TestSupport/*.swift "$WORK/app/"
+cp App/AppContainer.swift Core/*/*.swift DesignSystem/*.swift TestSupport/*.swift "$WORK/app/"
 cp Scripts/typecheck/LinuxStandIns.swift "$WORK/app/"
 cp iMusicTests/*.swift "$WORK/tests/"
 rm -f "$WORK/tests/DesignSystemViewTests.swift"  # SwiftUI has no stand-in: views are only parsed
