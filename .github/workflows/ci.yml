@@ -69,8 +69,9 @@ jobs:
                 files=$'project.yml\nPackages/iMusicCore/all' # no parent commit: run everything
               fi
               if grep -qE '^(Packages/iMusicCore/|\.github/workflows/ci\.yml$)' <<<"$files"; then core=true; fi
+              # One grep, no pipe: with a long list a second one stops early, and pipefail turns that into "nothing changed".
               # Everything except documents and AI tool settings can change the app. New folders count by default.
-              if grep -vE '^(docs/|design/|\.claude/|\.codex/|\.agents/|\.gitignore$)|\.md$' <<<"$files" | grep -q .; then app=true; fi
+              if grep -qvE '^(docs/|design/|\.claude/|\.codex/|\.agents/|\.gitignore$)|\.md$' <<<"$files"; then app=true; fi
               # The iPad needs its own run only when a screen can look different.
               grep -qE '^(App/|Features/|DesignSystem/|iMusicUITests/|project\.yml$)' <<<"$files" || ipad=false
               # App tests run on pull requests that are ready. main was tested in its pull request,
