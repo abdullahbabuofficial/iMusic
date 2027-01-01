@@ -8,6 +8,8 @@ struct RootView: View {
     @State private var loader: ArtworkLoader
     // Stays a plain state: the zoom from the bar fails when this lives in an observed object.
     @State private var isPlayerShown = false
+    /// The first launch: the welcome screens show in place of the tabs.
+    @State private var isNew: Bool
     @Namespace private var space
     @AppStorage(SettingKey.theme) private var theme = Theme.system
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,9 +18,34 @@ struct RootView: View {
         self.app = app
         _model = State(initialValue: AppModel(app: app))
         _loader = State(initialValue: .library(app.artwork, musicApp: app.musicApp))
+        var isNew = !UserDefaults.standard.bool(forKey: SettingKey.didOnboard)
+        #if DEBUG
+        if let test = TestLaunch() { isNew = test.showsOnboarding }
+        #endif
+        _isNew = State(initialValue: isNew)
     }
 
     var body: some View {
+        Group {
+            if isNew {
+                OnboardingView {
+                    UserDefaults.standard.set(true, forKey: SettingKey.didOnboard)
+                    isNew = false
+                }
+            } else {
+                tabs
+            }
+        }
+        .motion(.standard, value: isNew)
+        .alert(model.notice ?? "", isPresented: Binding { model.notice != nil } set: { if !$0 { model.notice = nil } }) {}
+        .tint(.accentDefault)
+        .environment(model)
+        .environment(\.artworkLoader, loader)
+        .preferredColorScheme(theme.scheme)
+        .task { await app.start() }
+    }
+
+    @ViewBuilder private var tabs: some View {
         @Bindable var model = model
         TabView(selection: $model.tab) {
             Tab("Listen Now", systemImage: "house", value: AppTab.listenNow) {
@@ -40,18 +67,12 @@ struct RootView: View {
             MiniPlayer { isPlayerShown = true }
                 .matchedTransitionSource(id: "player", in: space)
         }
-        .tint(.accentDefault)
         .fullScreenCover(isPresented: $isPlayerShown) { player }
         .onChange(of: isPlayerShown) { model.isPlayerOpen = isPlayerShown }
         .onChange(of: model.isPlayerOpen) { if !model.isPlayerOpen { isPlayerShown = false } }
         .onChange(of: app.player.hasSong) { if !app.player.hasSong { isPlayerShown = false } }
         .modifier(AppSheets(isActive: !isPlayerShown))
         .modifier(MusicPickers())
-        .alert(model.notice ?? "", isPresented: Binding { model.notice != nil } set: { if !$0 { model.notice = nil } }) {}
-        .environment(model)
-        .environment(\.artworkLoader, loader)
-        .preferredColorScheme(theme.scheme)
-        .task { await app.start() }
     }
 
     @ViewBuilder private var player: some View {

@@ -32,6 +32,7 @@ final class AppModel {
     var notice: LocalizedStringResource?
     private(set) var toast: Toast?
     private(set) var scan: ScanPhase?
+    private(set) var isAddingFiles = false
     @ObservationIgnored private var toastTimer: Task<Void, Never>?
 
     init(app: AppContainer) { self.app = app }
@@ -150,7 +151,9 @@ final class AppModel {
 
     func addFiles(_ result: Result<[URL], any Error>) {
         guard case .success(let files) = result, !files.isEmpty else { return }
+        isAddingFiles = true
         Task {
+            defer { isAddingFiles = false }
             do {
                 let report = try await app.importer.importFiles(files)
                 if report.copied == files.count {
@@ -168,15 +171,23 @@ final class AppModel {
 
     func linkFolder(_ result: Result<URL, any Error>) {
         guard case .success(let folder) = result else { return }
-        Task {
-            do {
-                await rescan(try await app.folders.link(folder))
-            } catch SourceProblem.alreadyLinked {
-                notice = "This folder is inside one you already linked, or around it."
-            } catch {
-                notice = "iMusic can’t open this folder. Try linking it again."
-            }
+        Task { await link(folder) }
+    }
+
+    /// Returns when the folder is linked. Reading it goes on, and `scan` shows how far it is.
+    @discardableResult
+    func link(_ folder: URL) async -> Bool {
+        do {
+            let source = try await app.folders.link(folder)
+            scan = .looking(found: 0)
+            Task { await rescan(source) }
+            return true
+        } catch SourceProblem.alreadyLinked {
+            notice = "This folder is inside one you already linked, or around it."
+        } catch {
+            notice = "iMusic can’t open this folder. Try linking it again."
         }
+        return false
     }
 
     /// Looks for changes, and shows how far it is.
@@ -194,18 +205,25 @@ final class AppModel {
 
     func dismissScan() { scan = nil }
 
-    /// Songs of the Music app. Asks for permission the first time.
     func connectMusicApp() {
         Task {
-            do {
-                guard try await app.musicAppSync.connect() == .allowed else {
-                    notice = "iMusic may not read the Music app. You can allow it in the Settings app, under Privacy & Security, Media & Apple Music."
-                    return
-                }
-                show(Toast(title: "Music app songs added"))
-            } catch {
-                notice = "The Music app couldn’t be read. Try again."
+            switch await addMusicApp() {
+            case .added: show(Toast(title: "Music app songs added"))
+            case .refused: notice = "iMusic may not read the Music app. You can allow it in the Settings app, under Privacy & Security, Media & Apple Music."
+            case .failed: break
             }
+        }
+    }
+
+    enum MusicAppAnswer { case added, refused, failed }
+
+    /// Songs of the Music app. Asks for permission the first time. Only a failure shows a message.
+    func addMusicApp() async -> MusicAppAnswer {
+        do {
+            return try await app.musicAppSync.connect() == .allowed ? .added : .refused
+        } catch {
+            notice = "The Music app couldn’t be read. Try again."
+            return .failed
         }
     }
 }

@@ -2,6 +2,29 @@ import XCTest
 
 /// Short end-to-end checks for every ready pull request. Full journeys: docs/reviews/uiux.md.
 final class SmokeTests: AppTestCase {
+    /// The system's own question and pickers are outside the app, so this goes the way around them.
+    @MainActor func testWelcomeThenSkip() throws {
+        let app = launch("empty", arguments: ["-onboarding"])
+        let start = app.buttons[AccessibilityID.onboardingStart]
+        XCTAssertTrue(start.waitForExistence(timeout: 20))
+        XCTAssertTrue(start.isHittable)
+        keepScreenshot("welcome")
+        try auditTwice(app)
+        start.tap()
+
+        let next = app.buttons[AccessibilityID.onboardingContinue]
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        XCTAssertTrue(next.isEnabled)
+        keepScreenshot("where is your music")
+        try auditTwice(app)
+        app.buttons["The Music app"].firstMatch.tap()
+        app.buttons["A folder"].firstMatch.tap()
+        XCTAssertFalse(next.isEnabled, "nothing is chosen")
+
+        app.buttons[AccessibilityID.onboardingSkip].tap()
+        XCTAssertTrue(app.staticTexts["No music yet"].waitForExistence(timeout: 20))
+    }
+
     @MainActor func testFirstLaunchShowsWhatToDo() {
         let app = launch("empty")
         XCTAssertTrue(app.staticTexts["No music yet"].waitForExistence(timeout: 20))
