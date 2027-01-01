@@ -9,6 +9,7 @@ mkdir -p "$WORK/app" "$WORK/out" "$WORK/tests"
 cp App/AppContainer.swift Core/*/*.swift Features/*/*Model.swift DesignSystem/*.swift TestSupport/*.swift "$WORK/app/"
 cp Scripts/typecheck/LinuxStandIns.swift "$WORK/app/"
 cp iMusicTests/*.swift "$WORK/tests/"
+rm -f "$WORK/tests/DesignSystemViewTests.swift"  # SwiftUI has no stand-in: views are only parsed
 rm -f "$WORK/app/ArtworkStore.swift"            # ImageIO has no stand-in
 cp Scripts/typecheck/AnalysisStandIns.swift "$WORK/app/"   # for these three: AVAssetReader, UIDevice, MediaPlayer
 rm -f "$WORK/app/AudioAnalyzer.swift" "$WORK/app/AnalysisConditions.swift" "$WORK/app/MediaLibraryMusicApp.swift" "$WORK/tests/AnalysisDecodingTests.swift"
@@ -24,5 +25,5 @@ find Packages/iMusicCore/Sources -name '*.swift' -print0 |
   xargs -0 "${SWIFT6[@]}" -emit-module -module-name iMusicCore -o "$WORK/out/iMusicCore.swiftmodule"
 "${SWIFT6[@]}" -emit-module -enable-testing -D DEBUG -module-name iMusic "$WORK"/app/*.swift -o "$WORK/out/iMusic.swiftmodule"
 "${SWIFT6[@]}" -typecheck -module-name iMusicTests "$WORK"/tests/*.swift
-swiftc -frontend -parse -swift-version 6 App/*.swift Core/*/*.swift Features/*/*.swift iMusicUITests/*.swift
+swiftc -frontend -parse -swift-version 6 App/*.swift Core/*/*.swift Features/*/*.swift DesignSystem/*/*.swift iMusicTests/*.swift iMusicUITests/*.swift
 echo "Type check passed. A Mac build must still prove it."

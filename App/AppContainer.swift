@@ -78,7 +78,7 @@ final class AppContainer {
         guard background == nil else { return }
         listening = Task { [player, analysis] in
             // The playing song is measured first, then the next ones: for the waveform and the volume.
-            let songs = Observations { ([player.current?.id], player.upcoming.prefix(2).map(\.song.id)) }
+            let songs = Observations { ([player.current?.id], player.upcoming.prefix(2).map(\.trackID)) }
             for await (current, next) in songs { await analysis.setPlaying(current.first ?? nil, next: next) }
         }
         background = Task(priority: .utility) { [store, musicAppSync, analysis] in
