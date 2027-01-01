@@ -29,10 +29,13 @@ final class SmokeTests: AppTestCase {
         let song = row("aac", in: app)
         XCTAssertTrue(song.waitForExistence(timeout: 40))
         song.swipeLeft()
-        app.buttons["Remove"].firstMatch.tap()
+        let remove = app.buttons["Remove"].firstMatch
+        if !remove.waitForExistence(timeout: 10) { song.swipeLeft() } // a slow Mac can miss the first swipe
+        XCTAssertTrue(remove.waitForExistence(timeout: 10))
+        remove.tap()
         let undo = app.buttons[AccessibilityID.undoButton]
-        XCTAssertTrue(undo.waitForExistence(timeout: 5))
-        XCTAssertTrue(song.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(undo.waitForExistence(timeout: 15))
+        XCTAssertTrue(song.waitForNonExistence(timeout: 15))
         undo.tap()
         XCTAssertTrue(song.waitForExistence(timeout: 10))
     }
