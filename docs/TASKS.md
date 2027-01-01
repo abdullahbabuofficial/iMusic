@@ -45,7 +45,7 @@ Nothing else in the app starts before this is done. It proves the database, scan
 | C3 | Library screens | `Features/Library` | C2 | review, pull request 6 |
 | C4 | Search | `Features/Search` | C2 | review, pull request 6 |
 | C5 | Smart collections and stations | `Features/Smart` | C2 | review, pull request 6 |
-| C6 | Onboarding and settings | `Features/Onboarding`, `Features/Settings` | C2 | settings in review, pull request 6. Onboarding is open |
+| C6 | Onboarding and settings | `Features/Onboarding`, `Features/Settings` | C2 | settings in review, pull request 6. Onboarding in review, pull request 7. Its third choice becomes AirDrop and Share Sheet (Figma 02) after A6 |
 
 ## Slices d, e, f
 
