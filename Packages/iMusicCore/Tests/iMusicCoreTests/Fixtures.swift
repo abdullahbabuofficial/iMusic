@@ -3,7 +3,7 @@ import Foundation
 
 func song(
     _ title: String, artist: String = "Nora Vale", album: String = "Tidal Memory", genre: String = "Ambient",
-    number: Int? = nil, duration: Double = 240, codec: AudioCodec = .flac, rate: Double = 44_100,
+    number: Int? = nil, duration: Double = 240, codec: TrackCodec = .flac, rate: Double = 44_100,
     plays: Int = 0, lastPlayed: Date? = nil, added: Date = .base, year: Int? = nil,
     favorite: Bool = false, availability: Availability = .ready
 ) -> TrackFacts {

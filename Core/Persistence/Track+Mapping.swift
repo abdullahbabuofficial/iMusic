@@ -33,7 +33,7 @@ extension Track {
 
     // A value written by a newer version of the app must not crash this one.
     var format: AudioFormat {
-        AudioFormat(codec: AudioCodec(rawValue: codecRaw) ?? .other, sampleRate: sampleRate,
+        AudioFormat(codec: TrackCodec(rawValue: codecRaw) ?? .other, sampleRate: sampleRate,
                     bitDepth: bitDepth, bitRate: bitRate)
     }
     var availability: Availability { Availability(rawValue: availabilityRaw) ?? .unsupported }

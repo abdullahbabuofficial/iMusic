@@ -70,7 +70,7 @@ enum MetadataReader {
 
     private static func format(_ description: CMFormatDescription, url: URL, bitRate: Float) -> AudioFormat {
         let stream = description.audioStreamBasicDescription
-        let codec: AudioCodec = switch stream?.mFormatID {
+        let codec: TrackCodec = switch stream?.mFormatID {
         case kAudioFormatFLAC: .flac
         case kAudioFormatAppleLossless: .alac
         case kAudioFormatMPEGLayer3: .mp3

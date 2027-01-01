@@ -1,6 +1,6 @@
 import Foundation
 
-public enum AudioCodec: String, Codable, Sendable, CaseIterable {
+public enum TrackCodec: String, Codable, Sendable, CaseIterable {
     case flac, alac, wav, aiff, aac, mp3, other
 
     public var isLossless: Bool {
@@ -16,11 +16,11 @@ public enum FormatBadge: Equatable, Hashable, Sendable {
     case hiRes
     case lossless
     /// A compressed format, shown by name.
-    case compressed(AudioCodec)
+    case compressed(TrackCodec)
 }
 
 public struct AudioFormat: Hashable, Codable, Sendable {
-    public var codec: AudioCodec
+    public var codec: TrackCodec
     /// Hz.
     public var sampleRate: Double
     /// Known for lossless files only.
@@ -28,7 +28,7 @@ public struct AudioFormat: Hashable, Codable, Sendable {
     /// Bits per second.
     public var bitRate: Int?
 
-    public init(codec: AudioCodec, sampleRate: Double, bitDepth: Int? = nil, bitRate: Int? = nil) {
+    public init(codec: TrackCodec, sampleRate: Double, bitDepth: Int? = nil, bitRate: Int? = nil) {
         self.codec = codec
         self.sampleRate = sampleRate
         self.bitDepth = bitDepth
