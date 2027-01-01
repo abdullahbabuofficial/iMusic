@@ -44,7 +44,7 @@ struct SmartRulesView: View {
                 if lines.isEmpty {
                     Text("Add a rule to start.")
                 } else if let found {
-                    Text("\(CountText.songs(found)) fit now. The playlist changes by itself when your library changes.")
+                    Text("Fits now: \(CountText.songs(found)). The playlist changes by itself when your library changes.")
                 }
             }
             Section {
