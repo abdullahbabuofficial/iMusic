@@ -9,6 +9,7 @@ mkdir -p "$WORK/app" "$WORK/out" "$WORK/tests"
 cp App/AppContainer.swift Core/*/*.swift Features/*/*Model.swift DesignSystem/*.swift TestSupport/*.swift "$WORK/app/"
 cp Scripts/typecheck/LinuxStandIns.swift "$WORK/app/"
 cp iMusicTests/*.swift "$WORK/tests/"
+rm -f "$WORK/tests/DesignSystemViewTests.swift"  # SwiftUI has no stand-in: views are only parsed
 rm -f "$WORK/app/ArtworkStore.swift"            # ImageIO has no stand-in
 perl -pi -e 's/^\@ModelActor$//; s/^actor LibraryDatabase \{$/actor LibraryDatabase { let modelContext: ModelContext; init(modelContext: sending ModelContext){self.modelContext=modelContext}/' "$WORK/app/LibraryDatabase.swift"
 perl -0pi -e 's/\@Model final class (\w+) \{/final class $1: PersistentModel {/g; s/#Unique<[^\n]*\n/\n/g; s/#Index<\w+>\(.*?\)\n/\n/gs; s/\@Relationship\(.*?\) var/var/g' "$WORK/app/LibrarySchema.swift"
@@ -23,5 +24,5 @@ find Packages/iMusicCore/Sources -name '*.swift' -print0 |
   xargs -0 "${SWIFT6[@]}" -emit-module -module-name iMusicCore -o "$WORK/out/iMusicCore.swiftmodule"
 "${SWIFT6[@]}" -emit-module -enable-testing -D DEBUG -module-name iMusic "$WORK"/app/*.swift -o "$WORK/out/iMusic.swiftmodule"
 "${SWIFT6[@]}" -typecheck -module-name iMusicTests "$WORK"/tests/*.swift
-swiftc -frontend -parse -swift-version 6 App/*.swift Core/*/*.swift Features/*/*.swift iMusicUITests/*.swift
+swiftc -frontend -parse -swift-version 6 App/*.swift Core/*/*.swift Features/*/*.swift DesignSystem/*/*.swift iMusicTests/*.swift iMusicUITests/*.swift
 echo "Type check passed. A Mac build must still prove it."
