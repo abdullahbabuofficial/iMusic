@@ -93,7 +93,8 @@ enum CountText {
 
     /// "1 hr 12 min".
     static func length(_ seconds: Double) -> String {
-        Duration.seconds(seconds.rounded()).formatted(.units(allowed: seconds < 60 ? [.seconds] : [.hours, .minutes], width: .abbreviated))
+        let units: Set<Duration.UnitsFormatStyle.Unit> = seconds < 60 ? [.seconds] : [.hours, .minutes]
+        return Duration.seconds(seconds.rounded()).formatted(.units(allowed: units, width: .abbreviated))
     }
     /// "3:48".
     static func time(_ seconds: Double) -> String {

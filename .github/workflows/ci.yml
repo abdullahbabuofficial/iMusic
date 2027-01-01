@@ -194,8 +194,8 @@ jobs:
             -resultBundlePath build/Build.xcresult \
             ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-            COMPILER_INDEX_STORE_ENABLE=NO \
-            | xcbeautify --renderer github-actions
+            COMPILER_INDEX_STORE_ENABLE=NO 2>&1 \
+            | tee build/build.log | xcbeautify --renderer github-actions
 
       - name: Test on iPhone
         id: iphone
@@ -244,6 +244,7 @@ jobs:
       - name: Show why tests failed
         if: failure()
         run: |
+          grep -E '^/.*: (error|fatal error): ' build/build.log | sort -u | head -80 || true
           for device in iPhone iPad; do
             [[ -d "build/$device.xcresult" ]] || continue
             xcrun xcresulttool get test-results summary --path "build/$device.xcresult" \
