@@ -49,10 +49,12 @@ struct AnalysisDecodingTests {
         let result = try await analyzer.analyze(song)
         let sound = try await decode(song)
         let offset = try #require(startOffset(of: sound))
-        print("MP3-TRIM \(encoder): decoded \(result.decodedFrames), trim \(result.trim), start \(offset)")
+        // Nobody had measured this for AVAssetReader, so the numbers are kept with the test result.
+        let note = "\(encoder): decoded \(result.decodedFrames), trim \(result.trim), sound starts at \(offset)"
+        Attachment.record(note, named: "mp3-trim-\(encoder).txt")
         #expect(Int64(sound.count) == result.decodedFrames)
-        #expect(result.decodedFrames - Int64(result.trim.start + result.trim.end) == 529_200)
-        #expect(result.trim.start == offset)
+        #expect(result.decodedFrames - Int64(result.trim.start + result.trim.end) == 529_200, "\(note)")
+        #expect(result.trim.start == offset, "\(note)")
         #expect(abs(try #require(result.loudness) + 21.86) < 0.1)
     }
 
