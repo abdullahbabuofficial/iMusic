@@ -27,7 +27,7 @@ struct OnboardingView: View {
         .motion(.standard, value: page)
         // Two pickers on one view cancel each other, so each has a view of its own.
         .background {
-            Color.clear.fileImporter(isPresented: $isPickingFolder, allowedContentTypes: [.folder]) { result in
+            Color.clear.fileImporter(isPresented: $isPickingFolder, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
                 Task { await link(result) }
             } onCancellation: {
                 go(run.finished(.folder, added: false))
@@ -87,8 +87,8 @@ struct OnboardingView: View {
         }
     }
 
-    private func link(_ result: Result<URL, any Error>) async {
-        guard case .success(let folder) = result else { return go(run.finished(.folder, added: false)) }
+    private func link(_ result: Result<[URL], any Error>) async {
+        guard case .success(let folders) = result, let folder = folders.first else { return go(run.finished(.folder, added: false)) }
         isAsking = true
         let isLinked = await model.link(folder)
         isAsking = false
