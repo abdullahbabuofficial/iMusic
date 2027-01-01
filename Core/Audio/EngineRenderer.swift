@@ -45,6 +45,9 @@ actor EngineRenderer: AudioRendering {
     /// The first one is heard now.
     private var loads: [RenderLoad] = []
     private var pipeline: SongPipeline?
+    /// Rises with every change of the songs after the current one.
+    private var listVersion = 0
+    private var isTelling = false
     private var mix = MixSettings()
     /// Rises with every flush. Work that was asked for before it is thrown away.
     private var epoch = 0
@@ -123,15 +126,31 @@ actor EngineRenderer: AudioRendering {
             tail = Array(new[(index + 1)...])
         }
         loads = [heard] + tail
-        let wanted = loads, epoch = epoch
+        listVersion += 1
+        tellPipeline()
+    }
+
+    /// One call at a time, and the last list always wins.
+    private func tellPipeline() {
+        guard !isTelling else { return }
+        isTelling = true
         Task {
-            guard await pipeline?.setUpcoming(wanted) == false else {
-                guard epoch == self.epoch else { return }
-                isComplete = false // it may have ended before the new songs came
-                return fetch()
+            var told = -1
+            while told != listVersion, let pipeline {
+                told = listVersion
+                let wanted = loads, epoch = epoch
+                let isPossible = await pipeline.setUpcoming(wanted)
+                guard epoch == self.epoch, told == listVersion else { continue }
+                if isPossible {
+                    isComplete = false // it may have ended before the new songs came
+                    fetch()
+                } else if wanted.map(\.id) == loads.map(\.id) {
+                    refill()
+                } else {
+                    told = -1 // a song ended meanwhile, so ask again with the shorter list
+                }
             }
-            guard epoch == self.epoch, wanted.map(\.id) == loads.map(\.id) else { return }
-            refill()
+            isTelling = false
         }
     }
 
@@ -206,18 +225,18 @@ actor EngineRenderer: AudioRendering {
             return
         }
         isFetching = true
-        let epoch = epoch
-        Task { accept(await pipeline.next(), epoch: epoch) }
+        let epoch = epoch, version = listVersion
+        Task { accept(await pipeline.next(), epoch: epoch, version: version) }
     }
 
-    private func accept(_ step: SongPipeline.Step, epoch: Int) {
+    private func accept(_ step: SongPipeline.Step, epoch: Int, version: Int) {
         guard epoch == self.epoch else { return }
         isFetching = false
         switch step {
         case .chunk(let chunk): schedule(chunk)
         case .finished(let id): sendWhenHeard(.finished(id))
         case .failed(let id, let problem): sendWhenHeard(.failed(id, problem))
-        case .ended: isComplete = true
+        case .ended: isComplete = version == listVersion // otherwise new songs came since it was asked
         }
         guard epoch == self.epoch else { return } // the engine refused to start
         startIfReady()

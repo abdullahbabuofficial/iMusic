@@ -330,6 +330,7 @@ final class PlaybackController {
             if !gone.isEmpty { removed(currentChanged: queue.removeTracks(gone)) }
             refreshRows(updated)
         case .reloadEverything:
+            unknownRows = []
             refreshRows(Set(rows.keys))
         case .playlists, .sources:
             break

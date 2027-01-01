@@ -147,6 +147,30 @@ struct PlayerEngineTests {
         expectTone(sound, frames: 882_000)
     }
 
+    @Test("After many quick changes the last list plays")
+    func quickChanges() async throws {
+        let a = try load("join-a.flac"), b = try load("join-b.flac")
+        let others = try (0..<40).map { _ in try load("short.wav") }
+        renderer.start([a], at: 8, playing: true)
+        for other in others { renderer.setUpcoming([other, b], after: a.id) }
+        renderer.setUpcoming([b], after: a.id)
+        let sound = try await renderer.render(frames: 1_000_000)
+        // A change that comes too late makes the sound again from the time on the clock, which runs on
+        // in a test. So the length is not exact here: only the songs are.
+        #expect((441_000...(441_000 + 2 * 44_100)).contains(sound.count))
+        #expect(await events(4) == [.started(a.id), .finished(a.id), .started(b.id), .finished(b.id)])
+    }
+
+    @Test("After many quick starts only the last one is heard")
+    func quickStarts() async throws {
+        let songs = try (0..<60).map { _ in try load("a02.flac") }, last = try load("join-a.flac")
+        for song in songs { renderer.start([song], at: 1, playing: true) }
+        renderer.start([last], at: 0, playing: true)
+        let sound = try await renderer.render(frames: 1_000_000)
+        expectTone(sound, frames: 441_000)
+        #expect(await events(2).last == .finished(last.id))
+    }
+
     @Test("When iOS refuses the session, nothing plays and one event says so")
     func refused() async throws {
         let renderer = EngineRenderer(output: .offline(sampleRate: 44_100)) { throw CocoaError(.featureUnsupported) }
