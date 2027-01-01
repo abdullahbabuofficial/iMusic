@@ -9,14 +9,17 @@ final class SmokeTests: AppTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 20))
         XCTAssertTrue(start.isHittable)
         keepScreenshot("welcome")
-        try auditTwice(app)
+        try audit(app) { XCTAssertTrue($0.buttons[AccessibilityID.onboardingStart].waitForExistence(timeout: 20)) }
         start.tap()
 
         let next = app.buttons[AccessibilityID.onboardingContinue]
         XCTAssertTrue(next.waitForExistence(timeout: 10))
         XCTAssertTrue(next.isEnabled)
         keepScreenshot("where is your music")
-        try auditTwice(app)
+        try audit(app) {
+            $0.buttons[AccessibilityID.onboardingStart].tap()
+            XCTAssertTrue($0.buttons[AccessibilityID.onboardingContinue].waitForExistence(timeout: 20))
+        }
         app.buttons["The Music app"].firstMatch.tap()
         app.buttons["A folder"].firstMatch.tap()
         XCTAssertFalse(next.isEnabled, "nothing is chosen")
