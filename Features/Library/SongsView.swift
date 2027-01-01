@@ -1,139 +1,106 @@
 import iMusicCore
 import SwiftUI
-import UniformTypeIdentifiers
 
+/// Every song, or the songs that fit one filter. Used for Songs, Favorites and each format.
 struct SongsView: View {
-    @State var model: SongsModel
-    let app: AppContainer
+    private enum Choice: Hashable, CaseIterable { case all, hiRes, lossless, favorites, onThisPhone }
 
-    @State private var isPickingFiles = false
-    @State private var isPickingFolder = false
-    @State private var message: LocalizedStringResource?
-    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
-    @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlOn
+    private let title: Text
+    private let isMain: Bool
+    private let fixed: SongFilter
+    private let emptyText: LocalizedStringResource
+    @State private var order = SongQuery.Order.title
+    @State private var choice = Choice.all
+
+    init(title: LocalizedStringResource, fixed: SongFilter = SongFilter(), emptyText: LocalizedStringResource) {
+        self.title = Text(title)
+        self.fixed = fixed
+        self.emptyText = emptyText
+        isMain = fixed == SongFilter()
+    }
+
+    init(verbatim title: String, fixed: SongFilter, emptyText: LocalizedStringResource) {
+        self.title = Text(verbatim: title)
+        self.fixed = fixed
+        self.emptyText = emptyText
+        isMain = false
+    }
+
+    private var query: SongQuery {
+        var filter = fixed
+        switch choice {
+        case .all: break
+        case .hiRes: filter.isHiRes = true
+        case .lossless: filter.isLossless = true
+        case .favorites: filter.isFavorite = true
+        case .onThisPhone: filter.isAvailable = true
+        }
+        return SongQuery(order: order, filter: filter)
+    }
 
     var body: some View {
-        content
-            .navigationTitle("Songs")
-            .toolbar {
-                Button("Add Files", systemImage: "plus") { isPickingFiles = true }
-                    .accessibilityIdentifier(AccessibilityID.addFiles)
-                Button("Link a Folder", systemImage: "folder.badge.plus") { isPickingFolder = true }
-                    .accessibilityIdentifier(AccessibilityID.linkFolder)
-                    .fileImporter(isPresented: $isPickingFolder, allowedContentTypes: [.folder]) { link($0) }
-            }
-            .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.audio], allowsMultipleSelection: true) { add($0) }
-            .safeAreaInset(edge: .bottom) { undoMessage }
-            .alert(message ?? "", isPresented: Binding { message != nil } set: { if !$0 { message = nil } }) {}
-            .task { await model.follow() }
-    }
-
-    @ViewBuilder private var content: some View {
-        switch model.state {
-        case .loading:
-            ProgressView("Loading your library")
-        case .empty:
-            ContentUnavailableView("No music yet", systemImage: "music.note",
-                                   description: Text("Add files or link a folder to start."))
-                .accessibilityIdentifier(AccessibilityID.libraryEmpty)
-        case .failed:
-            ContentUnavailableView("Your songs can’t be shown", systemImage: "exclamationmark.triangle",
-                                   description: Text("Close iMusic and open it again. Your music is safe."))
-        case .ready(let songs):
-            List(songs) { song in
-                SongRow(song: song)
-                    .swipeActions {
-                        Button("Remove", systemImage: "trash", role: .destructive) { remove(song) }
-                    }
-                    .accessibilityAction(named: "Remove from Library") { remove(song) }
-            }
-            .listStyle(.plain)
-            .accessibilityIdentifier(AccessibilityID.libraryList)
-        }
-    }
-
-    @ViewBuilder private var undoMessage: some View {
-        if let song = model.removed {
-            HStack {
-                Text("Removed \(song.title)")
-                    .accessibilityIdentifier(AccessibilityID.undoMessage)
-                Spacer()
-                Button("Undo") { Task { await model.undo() } }
-                    .accessibilityIdentifier(AccessibilityID.undoButton)
-            }
-            .padding()
-            .background(.regularMaterial, in: .rect(cornerRadius: 16))
-            .padding()
-        }
-    }
-
-    private func remove(_ song: TrackRow) {
-        Task {
-            await model.remove(song, keepsUndo: isVoiceOverOn || isSwitchControlOn)
-            guard model.removed?.id == song.id else { return }
-            AccessibilityNotification.Announcement(String(localized: "Removed \(song.title). Undo available.")).post()
-        }
-    }
-
-    private func add(_ result: Result<[URL], any Error>) {
-        guard case .success(let files) = result else { return }
-        Task {
-            do {
-                let report = try await app.importer.importFiles(files)
-                if report.copied < files.count {
-                    message = "\(report.copied) added. \(report.alreadyHere) already in your library. \(report.unsupported + report.failed) can’t be played."
+        LiveContent(key: AnyHashable([AnyHashable(order), AnyHashable(choice)])) { [query] store in
+            try await store.songs(query)
+        } content: { songs in
+            List {
+                if !songs.isEmpty { ListHeader(songs: songs) }
+                if isMain { chips.listRowSeparator(.hidden).libraryListRow() }
+                SongRows(songs: songs)
+                if songs.isEmpty {
+                    EmptyState(title: "No songs here", message: choice == .all ? emptyText : "No song fits this filter.")
+                        .listRowSeparator(.hidden)
+                        .libraryListRow()
+                } else {
+                    Text("\(CountText.songs(songs.count)), \(CountText.length(songs.reduce(0) { $0 + $1.duration }))")
+                        .typeStyle(.footnote)
+                        .foregroundStyle(Color.labelSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .listRowSeparator(.hidden)
+                        .libraryListRow()
                 }
-            } catch SourceProblem.storageFull {
-                message = "There is not enough space on this iPhone."
-            } catch {
-                message = "The files couldn’t be added. Try again."
+            }
+            .libraryList()
+            .accessibilityIdentifier(AccessibilityID.libraryList)
+        } empty: {
+            EmptyView()
+        }
+        .navigationTitle(title)
+        .toolbar {
+            Menu("Sort", systemImage: "arrow.up.arrow.down") {
+                Picker("Sort", selection: $order) {
+                    Text("Title").tag(SongQuery.Order.title)
+                    Text("Artist").tag(SongQuery.Order.artist)
+                    Text("Album").tag(SongQuery.Order.album)
+                    Text("Recently Added").tag(SongQuery.Order.recentlyAdded)
+                    Text("Most Played").tag(SongQuery.Order.mostPlayed)
+                }
             }
         }
     }
 
-    private func link(_ result: Result<URL, any Error>) {
-        guard case .success(let folder) = result else { return }
-        Task {
-            do {
-                let source = try await app.folders.link(folder)
-                await app.scanner.scanToEnd(source)
-            } catch SourceProblem.alreadyLinked {
-                message = "This folder is inside one you already linked, or around it."
-            } catch {
-                message = "iMusic can’t open this folder. Try linking it again."
-            }
-        }
+    private var chips: some View {
+        FilterChips(options: [
+            .init(id: Choice.all, title: "All"), .init(id: .hiRes, title: "Hi-Res"), .init(id: .lossless, title: "Lossless"),
+            .init(id: .favorites, title: "Favorites"), .init(id: .onThisPhone, title: "Can play now"),
+        ], selection: $choice)
+        .padding(.vertical, Spacing.s8)
     }
 }
 
-struct SongRow: View {
-    let song: TrackRow
-
+/// Figma 66: what was played most in the last month.
+struct OnRepeatView: View {
     var body: some View {
-        VStack(alignment: .leading) {
-            Text(song.title).font(.body)
-            Text(detail).font(.subheadline).foregroundStyle(.primary.opacity(0.7)) // .secondary fails the contrast check
+        LiveContent(isEmpty: { $0.isEmpty }) { store in
+            try await store.onRepeat().map(\.song)
+        } content: { songs in
+            List {
+                ListHeader(songs: songs)
+                SongRows(songs: songs)
+            }
+            .libraryList()
+        } empty: {
+            EmptyState(title: "Nothing on repeat yet", message: "Songs you play often in the last 30 days appear here.", systemImage: "repeat")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(AccessibilityID.songRow(song.fileName))
-    }
-
-    private var detail: String {
-        switch song.availability {
-        case .ready: [song.artist, format].filter { !$0.isEmpty }.joined(separator: " · ")
-        case .notDownloaded: String(localized: "In iCloud, not on this iPhone")
-        case .sourceMissing: String(localized: "Folder not connected")
-        case .damaged: String(localized: "This file is damaged")
-        case .unsupported: String(localized: "iPhone can’t play this format")
-        case .copyProtected: String(localized: "Copy protected")
-        }
-    }
-
-    private var format: String {
-        switch song.badge {
-        case .hiRes: String(localized: "Hi-Res")
-        case .lossless: String(localized: "Lossless")
-        case .compressed(let codec): codec.rawValue.uppercased()
-        }
+        .navigationTitle("On Repeat")
     }
 }

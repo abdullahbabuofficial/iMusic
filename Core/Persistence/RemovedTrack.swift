@@ -16,8 +16,6 @@ struct RemovedTrack: Codable {
     var artist: String
     var duration: Double
     var format: AudioFormat
-    var loudness: Double?
-    var truePeak: Double?
     var artworkKey: String?
     var lyrics: String?
     var isFavorite: Bool
@@ -41,8 +39,6 @@ struct RemovedTrack: Codable {
         artist = track.artistName
         duration = track.duration
         format = track.format
-        loudness = track.loudness
-        truePeak = track.truePeak
         artworkKey = track.artworkKey
         lyrics = track.detail?.lyrics
         isFavorite = track.isFavorite
@@ -62,8 +58,6 @@ struct RemovedTrack: Codable {
         track.editsData = editsData
         track.duration = duration
         track.setFormat(format)
-        track.loudness = loudness
-        track.truePeak = truePeak
         track.artworkKey = artworkKey
         track.isFavorite = isFavorite
         track.playCount = playCount

@@ -104,9 +104,6 @@ extension LibrarySchemaV1 {
         var bitRate: Int?
         /// 0 compressed, 1 lossless, 2 Hi-Res. From the format, so the database can filter by it.
         var quality: Int
-        /// Measured in slice b, for Match Song Volume.
-        var loudness: Double?
-        var truePeak: Double?
         var artworkKey: String?
 
         // Owned by the user. A scan never changes these.

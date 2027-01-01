@@ -20,6 +20,11 @@ on:
         type: choice
         options: [smoke, full, ios26]
         default: smoke
+      xcode:
+        description: 27 is what the App Store gets. 26 has more free Macs
+        type: choice
+        options: ["27", "26"]
+        default: "27"
 
 # Nothing here needs to write to the repository.
 permissions:
@@ -41,6 +46,7 @@ jobs:
       app: ${{ steps.plan.outputs.app }}
       suite: ${{ steps.plan.outputs.suite }}
       ipad: ${{ steps.plan.outputs.ipad }}
+      xcode: ${{ steps.plan.outputs.xcode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,9 +61,13 @@ jobs:
           SCHEDULE: ${{ github.event.schedule }}
           DRAFT: ${{ github.event.pull_request.draft }}
           INPUT_SUITE: ${{ inputs.suite }}
+          INPUT_XCODE: ${{ inputs.xcode }}
         run: |
           set -euo pipefail
           core=false; app=false; suite=smoke; ipad=true
+          # Pull requests use the macOS 26 machines: GitHub often has no free Mac with Xcode 27.
+          # Every night, and by hand before a release, the full suite runs with Xcode 27.
+          xcode=26
 
           case "$EVENT" in
             pull_request | push)
@@ -69,8 +79,9 @@ jobs:
                 files=$'project.yml\nPackages/iMusicCore/all' # no parent commit: run everything
               fi
               if grep -qE '^(Packages/iMusicCore/|\.github/workflows/ci\.yml$)' <<<"$files"; then core=true; fi
+              # One grep, no pipe: with a long list a second one stops early, and pipefail turns that into "nothing changed".
               # Everything except documents and AI tool settings can change the app. New folders count by default.
-              if grep -vE '^(docs/|design/|\.claude/|\.codex/|\.agents/|\.gitignore$)|\.md$' <<<"$files" | grep -q .; then app=true; fi
+              if grep -qvE '^(docs/|design/|\.claude/|\.codex/|\.agents/|\.gitignore$)|\.md$' <<<"$files"; then app=true; fi
               # The iPad needs its own run only when a screen can look different.
               grep -qE '^(App/|Features/|DesignSystem/|iMusicUITests/|project\.yml$)' <<<"$files" || ipad=false
               # App tests run on pull requests that are ready. main was tested in its pull request,
@@ -78,17 +89,17 @@ jobs:
               if [[ "$EVENT" == push || "$DRAFT" == true ]]; then app=false; fi
               ;;
             schedule)
-              if [[ "$SCHEDULE" == "43 3 * * 0" ]]; then window=604800; suite=ios26; else window=86400; suite=full; fi
+              if [[ "$SCHEDULE" == "43 3 * * 0" ]]; then window=604800; suite=ios26; else window=86400; suite=full; xcode=27; fi
               age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
               # Skip when main has not moved since the last scheduled run.
               if (( age < window + 7200 )); then core=true; app=true; fi
               ;;
             workflow_dispatch)
-              core=true; app=true; suite="$INPUT_SUITE"
+              core=true; app=true; suite="$INPUT_SUITE"; xcode="$INPUT_XCODE"
               ;;
           esac
 
-          { echo "ipad=$ipad"; echo "core=$core"; echo "app=$app"; echo "suite=$suite"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "ipad=$ipad"; echo "xcode=$xcode"; echo "core=$core"; echo "app=$app"; echo "suite=$suite"; } | tee -a "$GITHUB_OUTPUT"
 
   core:
     name: iMusicCore on Linux
@@ -119,10 +130,12 @@ jobs:
       && needs.changes.result == 'success'
       && needs.changes.outputs.app == 'true'
       && (needs.core.result == 'success' || needs.core.result == 'skipped')
-    runs-on: xcode-27 # few Macs are free at a time, so one job tests both devices
+    # Few Macs are free at a time, so one job tests both devices.
+    runs-on: ${{ needs.changes.outputs.xcode == '27' && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 60
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_${{ needs.changes.outputs.xcode == '27' && '27.3' || '26.6' }}.app/Contents/Developer
+      IOS: ${{ needs.changes.outputs.xcode }}
       SUITE: ${{ needs.changes.outputs.suite }}
       XCODEGEN_VERSION: 2.49.1
       XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
@@ -135,7 +148,7 @@ jobs:
       - name: Check Xcode
         run: |
           set -euo pipefail
-          test -d "$DEVELOPER_DIR" || { echo "::error::Xcode 27.3 is not on this image"; ls /Applications | grep Xcode; exit 1; }
+          test -d "$DEVELOPER_DIR" || { echo "::error::$DEVELOPER_DIR is not on this image"; ls /Applications | grep Xcode; exit 1; }
           xcodebuild -version
 
       - name: Install XcodeGen
@@ -150,17 +163,12 @@ jobs:
       - name: Generate the Xcode project
         run: xcodegen generate --spec project.yml
 
-      - name: Get the iOS 26.5 simulator
-        if: env.SUITE == 'ios26'
-        run: xcodebuild -downloadPlatform iOS -buildVersion 26.5
-
       - name: Pick simulators and start the iPhone
         id: sim
         run: |
           set -euo pipefail
-          if [[ "$SUITE" == ios26 ]]; then major=26; else major=27; fi
           pick() { # newest runtime of this major version, first device whose name matches
-            xcrun simctl list devices available --json | jq -r --arg major "$major" --arg re "$1" '
+            xcrun simctl list devices available --json | jq -r --arg major "$IOS" --arg re "$1" '
               [ .devices | to_entries[]
                 | (.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)")?) as $v
                 | select($v != null and $v.a == $major)
@@ -186,8 +194,8 @@ jobs:
             -resultBundlePath build/Build.xcresult \
             ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-            COMPILER_INDEX_STORE_ENABLE=NO \
-            | xcbeautify --renderer github-actions
+            COMPILER_INDEX_STORE_ENABLE=NO 2>&1 \
+            | tee build/build.log | xcbeautify --renderer github-actions
 
       - name: Test on iPhone
         id: iphone
@@ -198,7 +206,6 @@ jobs:
           set -euo pipefail
           xcrun simctl bootstatus "$UDID" -b
           only=(-only-testing:iMusicUITests)
-          if [[ "$SUITE" != full ]]; then only=(-only-testing:iMusicUITests/SmokeTests); fi
           # The unit tests run here only: they do not depend on the screen.
           only+=(-only-testing:iMusicTests)
           xcodebuild test-without-building \
@@ -237,6 +244,7 @@ jobs:
       - name: Show why tests failed
         if: failure()
         run: |
+          grep -E '^/.*: (error|fatal error): ' build/build.log | sort -u | head -80 || true
           for device in iPhone iPad; do
             [[ -d "build/$device.xcresult" ]] || continue
             xcrun xcresulttool get test-results summary --path "build/$device.xcresult" \

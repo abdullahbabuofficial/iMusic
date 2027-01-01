@@ -9,7 +9,12 @@ import SwiftData
 /// Use one store for each container.
 actor LibraryStore {
     /// How long a removed song can be brought back with Undo.
-    static let undoTime: Duration = .seconds(6)
+    static let undoTime: Duration = {
+        #if DEBUG
+        if TestLaunch() != nil { return .seconds(40) } // a test Mac needs longer than a person
+        #endif
+        return .seconds(6)
+    }()
 
     /// A play counts for On Repeat for this long. The play count of a song never expires.
     private static let playHistory: TimeInterval = 365 * 86_400
