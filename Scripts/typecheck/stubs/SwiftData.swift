@@ -10,7 +10,7 @@ public struct ModelConfiguration: Sendable { public struct G: Sendable { public 
  public init(_ n:String?=nil, schema: Schema?=nil, isStoredInMemoryOnly: Bool=false, allowsSave: Bool=true, groupContainer: G, cloudKitDatabase: G){}
  public init(_ n:String?=nil, schema: Schema?=nil, url: URL, allowsSave: Bool=true, cloudKitDatabase: G){} }
 public final class ModelContainer: Sendable { public init(for s: Schema, migrationPlan: (any SchemaMigrationPlan.Type)?=nil, configurations: ModelConfiguration...) throws {} }
-public struct FetchDescriptor<T: PersistentModel> { public var predicate: Predicate<T>?; public var sortBy:[SortDescriptor<T>]; public var fetchLimit:Int?; public var fetchOffset:Int?; public var propertiesToFetch:[PartialKeyPath<T>]=[]
+public struct FetchDescriptor<T: PersistentModel> { public var predicate: Predicate<T>?; public var sortBy:[SortDescriptor<T>]; public var fetchLimit:Int?; public var fetchOffset:Int?; public var propertiesToFetch:[PartialKeyPath<T>]=[]; public var relationshipKeyPathsForPrefetching:[PartialKeyPath<T>]=[]
  public init(predicate: Predicate<T>?=nil, sortBy:[SortDescriptor<T>]=[]){self.predicate=predicate;self.sortBy=sortBy} }
 public final class ModelContext { public init(_ c: ModelContainer){}
  public func insert<T:PersistentModel>(_ m:T){}; public func delete<T:PersistentModel>(_ m:T){}; public func save() throws {}

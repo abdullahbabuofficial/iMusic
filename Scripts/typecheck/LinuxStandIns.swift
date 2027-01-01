@@ -10,5 +10,4 @@ extension URL { func startAccessingSecurityScopedResource()->Bool{true}; func st
  init(resolvingBookmarkData:Data, bookmarkDataIsStale: inout Bool) throws { self.init(filePath:"") }
  func bookmarkData(options:BO) throws->Data{Data()} }
 actor ArtworkStore { init(folder:URL){}; static func defaultFolder()->URL{URL(filePath:"")}; func save(_ d:Data)->String?{nil} }
-extension LibraryDatabase { init(modelContainer: ModelContainer){ self.init(modelContext: ModelContext(modelContainer)) } }
 extension URL { static var applicationSupportDirectory: URL { URL(filePath:"/x") } }

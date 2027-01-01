@@ -10,7 +10,6 @@ cp App/AppContainer.swift Core/*/*.swift Features/*/*Model.swift DesignSystem/*.
 cp Scripts/typecheck/LinuxStandIns.swift "$WORK/app/"
 cp iMusicTests/*.swift "$WORK/tests/"
 rm -f "$WORK/app/ArtworkStore.swift"            # ImageIO has no stand-in
-perl -pi -e 's/^\@ModelActor$//; s/^actor LibraryDatabase \{$/actor LibraryDatabase { let modelContext: ModelContext; init(modelContext: sending ModelContext){self.modelContext=modelContext}/' "$WORK/app/LibraryDatabase.swift"
 perl -0pi -e 's/\@Model final class (\w+) \{/final class $1: PersistentModel {/g; s/#Unique<[^\n]*\n/\n/g; s/#Index<\w+>\(.*?\)\n/\n/gs; s/\@Relationship\(.*?\) var/var/g' "$WORK/app/LibrarySchema.swift"
 perl -pi -e 's/import CoreGraphics/import Foundation/' "$WORK/app/LibraryGrid.swift"
 

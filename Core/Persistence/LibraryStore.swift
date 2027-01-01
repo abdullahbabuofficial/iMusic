@@ -4,14 +4,20 @@ import SwiftData
 
 /// The one door to the library. Screens, the player and the scanner all go through it.
 ///
-/// It is a plain actor in front of the model actor on purpose: a model actor made on the main
+/// It and LibraryDatabase are plain actors on purpose: a model actor made on the main
 /// thread does its work there, and would make scrolling stutter during a scan.
+/// Use one store for each container.
 actor LibraryStore {
     /// How long a removed song can be brought back with Undo.
     static let undoTime: Duration = .seconds(6)
 
+    /// A play counts for On Repeat for this long. The play count of a song never expires.
+    private static let playHistory: TimeInterval = 365 * 86_400
+
     private let container: ModelContainer
-    private lazy var database = LibraryDatabase(modelContainer: container)
+    lazy var database = LibraryDatabase(modelContainer: container)
+    private let startedAt = Date.now
+    private var hasCleanedUp = false
     private var listeners: [UUID: AsyncStream<LibraryChange>.Continuation] = [:]
 
     init(container: ModelContainer) { self.container = container }
@@ -47,7 +53,7 @@ actor LibraryStore {
     }
 
     private func stopListening(_ id: UUID) { listeners[id] = nil }
-    private func announce(_ change: LibraryChange) { for listener in listeners.values { listener.yield(change) } }
+    func announce(_ change: LibraryChange) { for listener in listeners.values { listener.yield(change) } }
 
     // MARK: Sources
 
@@ -82,14 +88,15 @@ actor LibraryStore {
     }
 
     func setAvailability(_ availability: Availability, for ids: [UUID]) async throws {
-        guard !ids.isEmpty else { return }
-        try await database.setAvailability(availability, for: ids)
-        announce(.tracks(updated: Set(ids), removed: []))
+        // In parts, so a list can load while a whole folder is marked missing.
+        for batch in ids.batches(of: 500) {
+            try await database.setAvailability(availability, for: batch)
+            announce(.tracks(updated: Set(batch), removed: []))
+        }
     }
 
     func refreshDuplicates() async throws {
-        try await database.refreshDuplicates()
-        announce(.reloadEverything)
+        if try await database.refreshDuplicates() { announce(.reloadEverything) }
     }
 
     // MARK: Songs
@@ -97,9 +104,11 @@ actor LibraryStore {
     func songs(_ query: SongQuery = SongQuery()) async throws -> [TrackRow] { try await database.songs(query) }
     func facts(_ ids: [UUID]) async throws -> [TrackFacts] { try await database.facts(ids) }
 
-    func setFavorite(_ isFavorite: Bool, for id: UUID) async throws {
-        try await database.setFavorite(isFavorite, for: id)
-        announce(.tracks(updated: [id], removed: []))
+    func setFavorite(_ isFavorite: Bool, for id: UUID) async throws { try await setFavorite(isFavorite, for: [id]) }
+
+    func setFavorite(_ isFavorite: Bool, for ids: [UUID]) async throws {
+        try await database.change(ids) { $0.isFavorite = isFavorite }
+        announce(.tracks(updated: Set(ids), removed: []))
     }
 
     func countPlay(of id: UUID) async throws {
@@ -115,22 +124,42 @@ actor LibraryStore {
 
     // MARK: Removing
 
-    func requestRemoval(of id: UUID) async throws {
-        try await database.requestRemoval(of: id, at: .now)
-        announce(.tracks(updated: [], removed: [id]))
+    func requestRemoval(of id: UUID) async throws { try await requestRemoval(of: [id]) }
+    func undoRemoval(of id: UUID) async throws { try await undoRemoval(of: [id]) }
+
+    func requestRemoval(of ids: [UUID]) async throws {
+        try await database.requestRemoval(of: ids, at: .now)
+        announce(.tracks(updated: [], removed: Set(ids)))
     }
 
-    func undoRemoval(of id: UUID) async throws {
-        try await database.undoRemoval(of: id)
-        announce(.tracks(updated: [id], removed: []))
+    func undoRemoval(of ids: [UUID]) async throws {
+        try await database.undoRemoval(of: ids)
+        announce(.tracks(updated: Set(ids), removed: []))
     }
 
+    /// The first call, at launch, also finishes what an earlier launch left: deleted playlists and old plays.
     /// - Parameter age: removals at least this old are completed. Zero completes all.
     func finishRemovals(olderThan age: TimeInterval) async throws {
         let now = Date.now
+        if !hasCleanedUp {
+            hasCleanedUp = true
+            _ = try await database.finishPlaylistRemovals(before: startedAt)
+            try await database.deletePlays(before: now - Self.playHistory)
+        }
         let removed = try await database.finishRemovals(before: now - age, now: now)
         guard !removed.isEmpty else { return }
         announce(.tracks(updated: [], removed: removed))
         try await refreshDuplicates() // another copy of the song may have been hidden
+    }
+
+    /// The Removed Songs list, newest first.
+    func removedSongs() async throws -> [RemovedSong] { try await database.removedSongs() }
+
+    /// Brings songs back with their ID, favorite, plays and edited tags. Playlists do not get them back.
+    /// The next scan checks their files as usual.
+    func restore(_ ids: [UUID]) async throws {
+        let restored = try await database.restore(ids)
+        announce(.tracks(updated: restored, removed: []))
+        if !restored.isEmpty { try await refreshDuplicates() }
     }
 }

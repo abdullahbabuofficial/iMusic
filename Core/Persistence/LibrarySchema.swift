@@ -7,6 +7,11 @@ import SwiftData
 //   without an error, which would reset favorites and play counts. So `locationKey` and `matchKey`
 //   are only indexed, and LibraryDatabase looks them up before it inserts.
 // - Enums are stored as text, and structs that will grow are stored as JSON data.
+// - Source, album and artist are plain IDs, not relationships. A relationship keeps a list on the
+//   other side too, and adding one song to a source with 9,999 songs then touches that whole list.
+//   LibraryDatabase removes albums and artists that no song uses.
+// - Counts, years and covers of albums and artists are not stored. LibraryCatalog makes them from
+//   the songs, so they cannot be out of date.
 // - A released version is never edited. Add LibrarySchemaV2 and a migration stage.
 
 enum LibrarySchemaV1: VersionedSchema {
@@ -43,7 +48,6 @@ extension LibrarySchemaV1 {
         var addedAt: Date
         var lastScanAt: Date?
         var isConnected: Bool
-        @Relationship(deleteRule: .cascade, inverse: \Track.source) var tracks: [Track]
 
         init(id: UUID = UUID(), kindRaw: String, name: String, bookmark: Data?, addedAt: Date) {
             self.id = id
@@ -52,18 +56,21 @@ extension LibrarySchemaV1 {
             self.bookmark = bookmark
             self.addedAt = addedAt
             isConnected = true
-            tracks = []
         }
     }
 
     @Model final class Track {
         #Unique<Track>([\.id])
-        #Index<Track>([\.locationKey], [\.sortTitle], [\.addedAt], [\.lastPlayedAt], [\.playCount],
-                      [\.fingerprint], [\.duplicateKey], [\.availabilityRaw])
+        // Only what a list sorts by or the scanner looks up. Each index makes adding songs slower.
+        #Index<Track>([\.locationKey], [\.sourceID], [\.sortTitle], [\.sortArtist], [\.sortAlbum],
+                      [\.addedAt], [\.lastPlayedAt], [\.playCount])
         var id: UUID
         /// "<source ID>/<relative path>", or "m:<Music app ID>".
         var locationKey: String
-        var source: MusicSource?
+        var sourceID: UUID?
+        var albumID: UUID?
+        /// The song artist. The album artist belongs to the album.
+        var artistID: UUID?
 
         // Compared by the scanner. Nil for Music app songs, which have no readable file.
         var fileSize: Int64?
@@ -84,13 +91,19 @@ extension LibrarySchemaV1 {
         var year: Int?
         var trackNumber: Int?
         var discNumber: Int?
+        var isCompilation: Bool
+        // Made by `TextKey.sort`, with unknown names last.
         var sortTitle: String
+        var sortArtist: String
+        var sortAlbum: String
 
         var duration: Double
         var codecRaw: String
         var sampleRate: Double
         var bitDepth: Int?
         var bitRate: Int?
+        /// 0 compressed, 1 lossless, 2 Hi-Res. From the format, so the database can filter by it.
+        var quality: Int
         /// Measured in slice b, for Match Song Volume.
         var loudness: Double?
         var truePeak: Double?
@@ -108,14 +121,11 @@ extension LibrarySchemaV1 {
         var duplicateKey: String?
         var isPreferredCopy: Bool
 
-        var album: Album?
-        /// The song artist. The album artist belongs to `album`.
-        var artist: Artist?
         @Relationship(deleteRule: .cascade, inverse: \TrackDetail.track) var detail: TrackDetail?
         @Relationship(deleteRule: .cascade, inverse: \PlaylistEntry.track) var playlistEntries: [PlaylistEntry]
 
-        init(locationKey: String, addedAt: Date) {
-            id = UUID()
+        init(id: UUID = UUID(), locationKey: String, addedAt: Date) {
+            self.id = id
             self.locationKey = locationKey
             self.addedAt = addedAt
             fileTagsData = Data()
@@ -124,10 +134,14 @@ extension LibrarySchemaV1 {
             albumTitle = ""
             albumArtistName = ""
             genre = ""
+            isCompilation = false
             sortTitle = ""
+            sortArtist = ""
+            sortAlbum = ""
             duration = 0
             codecRaw = ""
             sampleRate = 0
+            quality = 0
             isFavorite = false
             playCount = 0
             availabilityRaw = ""
@@ -143,44 +157,40 @@ extension LibrarySchemaV1 {
         init(lyrics: String?) { self.lyrics = lyrics }
     }
 
+    /// A stable ID for an album name and its owner.
     @Model final class Album {
         #Unique<Album>([\.id])
-        #Index<Album>([\.matchKey], [\.sortTitle])
+        #Index<Album>([\.matchKey])
         var id: UUID
         var matchKey: String
         var title: String
         var sortTitle: String
-        var year: Int?
-        var artworkKey: String?
-        var artist: Artist?
-        @Relationship(inverse: \Track.album) var tracks: [Track]
+        /// The album artist.
+        var artistID: UUID?
 
-        init(matchKey: String, title: String, sortTitle: String) {
+        init(matchKey: String, title: String, sortTitle: String, artistID: UUID?) {
             id = UUID()
             self.matchKey = matchKey
             self.title = title
             self.sortTitle = sortTitle
-            tracks = []
+            self.artistID = artistID
         }
     }
 
+    /// A stable ID for an artist name.
     @Model final class Artist {
         #Unique<Artist>([\.id])
-        #Index<Artist>([\.matchKey], [\.sortName])
+        #Index<Artist>([\.matchKey])
         var id: UUID
         var matchKey: String
         var name: String
         var sortName: String
-        @Relationship(inverse: \Track.artist) var tracks: [Track]
-        @Relationship(inverse: \Album.artist) var albums: [Album]
 
         init(matchKey: String, name: String, sortName: String) {
             id = UUID()
             self.matchKey = matchKey
             self.name = name
             self.sortName = sortName
-            tracks = []
-            albums = []
         }
     }
 
@@ -192,6 +202,8 @@ extension LibrarySchemaV1 {
         var isPinned: Bool
         /// JSON of SmartRules. Nil for a normal playlist.
         var rulesData: Data?
+        /// Set by Delete Playlist. Undo clears it. Hidden from every list while set.
+        var removalRequestedAt: Date?
         @Relationship(deleteRule: .cascade, inverse: \PlaylistEntry.playlist) var entries: [PlaylistEntry]
 
         init(name: String, createdAt: Date, rulesData: Data? = nil) {
@@ -229,21 +241,28 @@ extension LibrarySchemaV1 {
         }
     }
 
-    /// A song the user removed from a linked folder. Scans skip it. Settings can restore it.
+    /// A song the user removed. Scans skip its file. Settings can restore it with its history.
     @Model final class IgnoredFile {
-        #Index<IgnoredFile>([\.sourceID], [\.locationKey])
+        #Index<IgnoredFile>([\.sourceID], [\.locationKey], [\.trackID])
+        /// The ID the song had, and gets back with Restore.
+        var trackID: UUID
         var locationKey: String
         var sourceID: UUID
         var fingerprint: String?
         var title: String
         var removedAt: Date
+        /// JSON of RemovedTrack: favorite, plays, edits and everything else the song had.
+        var trackData: Data
 
-        init(locationKey: String, sourceID: UUID, fingerprint: String?, title: String, removedAt: Date) {
+        init(trackID: UUID, locationKey: String, sourceID: UUID, fingerprint: String?, title: String,
+             removedAt: Date, trackData: Data) {
+            self.trackID = trackID
             self.locationKey = locationKey
             self.sourceID = sourceID
             self.fingerprint = fingerprint
             self.title = title
             self.removedAt = removedAt
+            self.trackData = trackData
         }
     }
 }

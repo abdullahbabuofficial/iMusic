@@ -1,18 +1,6 @@
 import Foundation
 import iMusicCore
 
-/// Where a song is, as text that is stable across launches.
-enum LocationKey {
-    static func file(source: UUID, path: String) -> String { source.uuidString + "/" + TextKey.path(path) }
-    static func media(_ persistentID: UInt64) -> String { "m:\(persistentID)" }
-
-    /// The path inside its source. Nil for Music app songs.
-    static func path(in key: String) -> String? {
-        guard !key.hasPrefix("m:"), let slash = key.firstIndex(of: "/") else { return nil }
-        return String(key[key.index(after: slash)...])
-    }
-}
-
 /// Facts about one file, from the scanner. It has no field the user owns, so a scan
 /// can never overwrite a favorite, a play count or an edited tag.
 struct TrackPatch: Sendable {
@@ -46,10 +34,25 @@ struct KnownLibrary: Sendable {
     var notDownloaded: Set<UUID>
 }
 
+/// Which songs a list shows. Every part that is left alone lets all songs through.
+struct SongFilter: Sendable, Equatable {
+    /// Lossless and Hi-Res.
+    var isLossless = false
+    var isHiRes = false
+    var isFavorite = false
+    /// Hides songs that cannot play now.
+    var isAvailable = false
+    var isNeverPlayed = false
+    var sourceID: UUID?
+    var codec: TrackCodec?
+}
+
 struct SongQuery: Sendable, Equatable {
-    enum Order: Sendable { case title, recentlyAdded }
+    /// The two "played" orders show only songs that were played.
+    enum Order: Sendable, CaseIterable { case title, recentlyAdded, artist, album, recentlyPlayed, mostPlayed }
     var order: Order = .title
     var mergesDuplicates = true
     var limit: Int?
     var offset = 0
+    var filter = SongFilter()
 }
