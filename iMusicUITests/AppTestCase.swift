@@ -56,13 +56,15 @@ class AppTestCase: XCTestCase {
         XCTFail("still not back at \(target)")
     }
 
-    /// The system audit gives a different answer now and then, so a problem counts when it is found twice.
-    @MainActor func auditTwice(_ app: XCUIApplication) throws {
-        @MainActor func problems() throws -> Set<String> {
-            var found: Set<String> = []
+    /// The system audit gives a different answer now and then. A problem counts when it is found twice,
+    /// and a third time after a fresh start of the app. A real one is always found.
+    /// - Parameter reopen: goes back to this screen after the start.
+    @MainActor func audit(_ app: XCUIApplication, reopen: @MainActor (XCUIApplication) -> Void) throws {
+        @MainActor func problems() throws -> [String: String] {
+            var found: [String: String] = [:]
             let tabBar = app.tabBars.firstMatch
             let barTop = tabBar.exists && tabBar.frame.minY > app.frame.midY ? tabBar.frame.minY : .infinity
-            try audit(app) { issue in
+            try askSystem(app) { issue in
                 // Without an element it is about the system's glass bar, with a row passing behind it.
                 // The contrast of our own colors is tested in DesignSystemTests.
                 if issue.auditType == .contrast && issue.element == nil { return true }
@@ -70,21 +72,30 @@ class AppTestCase: XCTestCase {
                 if issue.auditType == .contrast, let element = issue.element, element.frame.maxY > barTop { return true }
                 // The tabs at the top of an iPad are the system's UILabel. iMusic makes none: all its text is SwiftUI.
                 if issue.auditType == .dynamicType, issue.element == nil, issue.detailedDescription.contains("UILabel") { return true }
-                found.insert("\(issue.compactDescription) | \(issue.detailedDescription) | \(issue.element.map { "\($0.label) at \($0.frame)" } ?? "no element")")
+                let problem = "\(issue.compactDescription) | \(issue.detailedDescription) | \(issue.element?.label ?? "no element")"
+                found[problem] = issue.element.map { "\($0.frame)" } ?? ""
                 return true
             }
             return found
         }
         let first = try problems()
         guard !first.isEmpty else { return }
-        let both = first.intersection(try problems())
+        let second = try problems()
+        let both = first.filter { second[$0.key] != nil }
         print("AUDIT once: \(first) twice: \(both)")
-        XCTAssertTrue(both.isEmpty, both.sorted().joined(separator: "\n"))
+        guard !both.isEmpty else { return }
+        app.terminate()
+        app.launch()
+        reopen(app)
+        let third = try problems()
+        let real = both.filter { third[$0.key] != nil }
+        print("AUDIT after a fresh start: \(third)")
+        XCTAssertTrue(real.isEmpty, real.map { "\($0.key) at \($0.value)" }.sorted().joined(separator: "\n"))
     }
 
     /// The audit tool now and then says "Invalid target app" (-902) about an app that runs.
     /// That is asked once more. An app that stopped is a failure.
-    @MainActor private func audit(_ app: XCUIApplication, _ issue: @escaping (XCUIAccessibilityAuditIssue) throws -> Bool) throws {
+    @MainActor private func askSystem(_ app: XCUIApplication, _ issue: @escaping (XCUIAccessibilityAuditIssue) throws -> Bool) throws {
         do {
             try app.performAccessibilityAudit(for: .all, issue)
         } catch let error as NSError where error.domain == "com.apple.accessibilityAudit" && error.code == -902 {

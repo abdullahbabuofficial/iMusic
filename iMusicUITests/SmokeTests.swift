@@ -67,6 +67,6 @@ final class SmokeTests: AppTestCase {
         let app = launch()
         openSongs(in: app)
         XCTAssertTrue(row("aac", in: app).waitForExistence(timeout: 40))
-        try auditTwice(app)
+        try audit(app) { openSongs(in: $0) }
     }
 }

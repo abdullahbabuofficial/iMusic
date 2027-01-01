@@ -69,6 +69,34 @@ final class DesignSystemViewTests: XCTestCase {
         }
     }
 
+    /// The accessibility audit sometimes doubts one of several equal labels, so this measures it.
+    @MainActor func testEveryTextStyleGrowsWithTheTextSize() {
+        func width(_ style: TypeStyle, _ size: DynamicTypeSize) -> CGFloat {
+            let text = Text(verbatim: "Lossless songs").typeStyle(style).fixedSize().dynamicTypeSize(size)
+            return UIHostingController(rootView: text).sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width
+        }
+        let sizes = DynamicTypeSize.allCases
+        for style in TypeStyle.allCases {
+            for (small, large) in zip(sizes, sizes.dropFirst()) {
+                if small >= .large {
+                    XCTAssertGreaterThan(width(style, large), width(style, small), "\(style) from \(small) to \(large)")
+                } else {
+                    XCTAssertGreaterThanOrEqual(width(style, large), width(style, small), "\(style) from \(small) to \(large)")
+                }
+            }
+        }
+    }
+
+    @MainActor func testFilterButtonsGrowWithTheTextSize() {
+        func height(_ size: DynamicTypeSize) -> CGFloat {
+            let chips = FilterChips(options: [.init(id: 0, title: "All"), .init(id: 1, title: "Hi-Res")], selection: .constant(0)).dynamicTypeSize(size)
+            return UIHostingController(rootView: chips).sizeThatFits(in: CGSize(width: 800, height: CGFloat.greatestFiniteMagnitude)).height
+        }
+        XCTAssertGreaterThanOrEqual(height(.large), 44)
+        XCTAssertGreaterThan(height(.accessibility3), height(.large))
+        XCTAssertGreaterThan(height(.accessibility5), height(.accessibility3))
+    }
+
     @MainActor func testColorsFollowTheSettings() throws {
         let looks: [(ColorToken.Look, UIUserInterfaceStyle, UIAccessibilityContrast)] = [
             (.light, .light, .normal), (.dark, .dark, .normal), (.lightHigh, .light, .high), (.darkHigh, .dark, .high),
