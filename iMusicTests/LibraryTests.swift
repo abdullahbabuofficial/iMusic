@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import iMusicCore
 import SwiftData
@@ -62,8 +63,29 @@ struct LibraryTests {
         let lab = try await Lab(songs: [file])
         _ = try await lab.scan()
         let song = try #require(try await lab.store.songs().first)
-        #expect(song.badge == .lossless)
+        #expect(song.badge == .lossless, "\(song)")
+        #expect(song.availability == .ready)
+        #expect(abs(song.duration - 12) < 0.1)
         #expect(!song.title.isEmpty)
+        #expect(try await assetProblem(file) == nil)
+    }
+
+    /// What AVFoundation says about a file, in words, for the log.
+    private func assetProblem(_ file: String) async throws -> String? {
+        let url = try #require(Bundle.main.url(forResource: "Fixtures", withExtension: nil)).appending(path: file)
+        let asset = AVURLAsset(url: url, options: nil)
+        do {
+            let isPlayable = try await asset.load(.isPlayable)
+            let tracks = try await asset.loadTracks(withMediaType: .audio)
+            guard let track = tracks.first else { return "playable \(isPlayable), no sound track" }
+            let formats = try await track.load(.formatDescriptions)
+            _ = try await asset.load(.hasProtectedContent)
+            let seconds = try await asset.load(.duration).seconds
+            _ = try await track.load(.estimatedDataRate)
+            return isPlayable && !formats.isEmpty && seconds > 0 ? nil : "playable \(isPlayable), \(formats.count) formats, \(seconds) s"
+        } catch {
+            return "\(error)"
+        }
     }
 
     @Test("A damaged and an unsupported file are shown with their reason, and the scan goes on")
