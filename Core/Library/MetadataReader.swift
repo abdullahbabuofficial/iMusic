@@ -29,10 +29,12 @@ enum MetadataReader {
             duration = try await asset.load(.duration).seconds
             bitRate = try await track.load(.estimatedDataRate)
             description = format
-        } catch let problem as TrackProblem {
-            throw problem
+        } catch TrackProblem.copyProtected {
+            throw .copyProtected
         } catch {
-            throw .damaged
+            // Core Audio opens some plain WAV and AIFF files that an asset refuses.
+            guard let plain = plainSound(url) else { throw .damaged }
+            return plain
         }
         guard duration.isFinite, duration > 0, canDecode(url) else { throw .damaged }
 
@@ -57,6 +59,20 @@ enum MetadataReader {
               let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 4_096),
               (try? file.read(into: buffer)) != nil else { return false }
         return buffer.frameLength > 0
+    }
+
+    /// Format and length of an uncompressed file, without tags.
+    private static func plainSound(_ url: URL) -> Result? {
+        let isAIFF = ["aif", "aiff", "aifc"].contains(url.pathExtension.lowercased())
+        guard let file = try? AVAudioFile(forReading: url), file.length > 0, canDecode(url) else { return nil }
+        let stream = file.fileFormat.streamDescription.pointee
+        guard stream.mFormatID == kAudioFormatLinearPCM, stream.mSampleRate > 0 else { return nil }
+        return Result(
+            tags: TrackTags(title: ""),
+            format: AudioFormat(codec: isAIFF ? .aiff : .wav, sampleRate: stream.mSampleRate,
+                                bitDepth: Int(stream.mBitsPerChannel)),
+            duration: Double(file.length) / stream.mSampleRate
+        )
     }
 
     private static func flacHeader(_ url: URL) throws -> FLACHeader {
