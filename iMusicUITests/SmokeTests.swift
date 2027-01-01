@@ -16,11 +16,20 @@ final class SmokeTests: XCTestCase {
         app.descendants(matching: .any)[AccessibilityID.songRow(fileName)].firstMatch
     }
 
+    /// Saved with the results of every run, so a person can look at the real screens.
+    @MainActor private func keepScreenshot(_ name: String) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
     @MainActor func testFirstLaunchShowsWhatToDo() {
         let app = launch("empty")
         XCTAssertTrue(app.staticTexts["No music yet"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons[AccessibilityID.addFiles].isHittable)
         XCTAssertTrue(app.buttons[AccessibilityID.linkFolder].isHittable)
+        keepScreenshot("empty library")
     }
 
     /// Rows outside the screen do not exist for a UI test, so scroll to them.
@@ -35,6 +44,7 @@ final class SmokeTests: XCTestCase {
         let first = row("aac", in: app)
         XCTAssertTrue(first.waitForExistence(timeout: 40))
         XCTAssertTrue(first.label.contains("AAC"), first.label)
+        keepScreenshot("songs")
         let song = scrollToRow("a02", in: app)
         XCTAssertTrue(song.exists)
         XCTAssertTrue(song.label.contains("Second Light"), song.label)
@@ -57,6 +67,10 @@ final class SmokeTests: XCTestCase {
     @MainActor func testAccessibilityAudit() throws {
         let app = launch()
         XCTAssertTrue(row("aac", in: app).waitForExistence(timeout: 40))
-        try app.performAccessibilityAudit()
+        try app.performAccessibilityAudit { issue in
+            // Names the element in the log. Returning false keeps it a failure.
+            print("AUDIT: error: \(issue.compactDescription) | \(issue.detailedDescription) | \(issue.element?.debugDescription.prefix(400) ?? "no element")")
+            return false
+        }
     }
 }
