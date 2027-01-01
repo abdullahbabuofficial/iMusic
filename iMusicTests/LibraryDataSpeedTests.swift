@@ -5,7 +5,7 @@ import Testing
 @testable import iMusic
 
 /// Limits are for a debug build in a simulator on a shared Mac. They catch work that grows with the
-/// square of the library, not small changes. The measured times are printed for the build log.
+/// square of the library, not small changes. The measured times are attached to the test.
 @Suite("10,000 songs", .serialized)
 struct LibraryDataSpeedTests {
     private static func song(_ n: Int, in lab: DataLab) -> TrackPatch {
@@ -19,12 +19,14 @@ struct LibraryDataSpeedTests {
     @Test("Adding 10,000 songs takes under 10 seconds, and every list is quick", .timeLimit(.minutes(2)))
     @MainActor
     func large() async throws {
-        let lab = try await DataLab(), store = lab.store
+        let lab = try await DataLab(onDisk: true), store = lab.store
         let patches = (0..<10_000).map { Self.song($0, in: lab) }
+        var times: [String] = []
+        defer { Attachment.record(times.joined(separator: "\n"), named: "speed-10000-songs.txt") }
         func check(_ name: String, under limit: Duration, _ work: () async throws -> Bool) async throws {
             var isRight = false
             let time = try await ContinuousClock().measure { isRight = try await work() }
-            print("10,000 songs, \(name): \(time)")
+            times.append("\(name): \(time)")
             #expect(isRight, "\(name)")
             #expect(time < limit, "\(name)")
         }
@@ -77,7 +79,7 @@ struct LibraryDataSpeedTests {
 
     @Test("A playlist with 2,000 songs is quick", .timeLimit(.minutes(1)))
     func longPlaylist() async throws {
-        let lab = try await DataLab(), store = lab.store
+        let lab = try await DataLab(onDisk: true), store = lab.store
         try await store.apply((0..<2_000).map { lab.patch("\($0).flac", "Song \($0)") }, to: lab.source.id)
         let ids = try await store.songIDs()
         let clock = ContinuousClock()
@@ -85,7 +87,7 @@ struct LibraryDataSpeedTests {
         let add = try await clock.measure { mix = try await store.createPlaylist("Long", songs: ids) }
         let items = try #require(try await store.playlist(mix)).items
         let move = try await clock.measure { try await store.moveItems([items[1_999].id], before: items[0].id, inPlaylist: mix) }
-        print("2,000 songs in a playlist, add: \(add), move the last one to the top: \(move)")
+        Attachment.record("add: \(add)\nmove the last one to the top: \(move)", named: "speed-playlist.txt")
         #expect(add < .seconds(4) && move < .seconds(3))
         #expect(try await store.playlist(mix)?.items.first?.song.id == ids[1_999])
     }

@@ -83,6 +83,7 @@ actor LibraryDatabase {
             return result
         }
         catalog = loaded
+        searches = [:] // version numbers start again
         return loaded
     }
 

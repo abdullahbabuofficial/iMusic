@@ -10,8 +10,18 @@ struct DataLab {
     let store: LibraryStore
     let source: SourceInfo
 
-    init(kind: SourceKind = .linkedFolder) async throws {
-        container = try LibraryStore.makeContainer(inMemory: true)
+    /// - Parameter onDisk: a real file, as in the app. Saving is then slower than in memory.
+    init(kind: SourceKind = .linkedFolder, onDisk: Bool = false) async throws {
+        if onDisk {
+            let schema = Schema(versionedSchema: LibrarySchemaV1.self)
+            let file = URL.temporaryDirectory.appending(path: UUID().uuidString + ".store")
+            container = try ModelContainer(
+                for: schema, migrationPlan: LibraryMigrationPlan.self,
+                configurations: ModelConfiguration("Library", schema: schema, url: file, cloudKitDatabase: .none)
+            )
+        } else {
+            container = try LibraryStore.makeContainer(inMemory: true)
+        }
         store = LibraryStore(container: container)
         source = try await store.addSource(kind: kind, name: "Music")
     }

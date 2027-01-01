@@ -118,6 +118,6 @@ struct LibraryDataProbe {
             }
             if (batch + 200) % 1_000 == 0 { marks.append("\((clock.now - start).components.seconds)s") }
         }
-        print("PROBE \(kind.rawValue): total \(clock.now - start), one-by-one fetches \(fetchTime), linking \(linkTime), save \(saveTime), cleanup \(cleanTime), at each 1,000: \(marks)")
+        Attachment.record("PROBE \(kind.rawValue): total \(clock.now - start), one-by-one fetches \(fetchTime), linking \(linkTime), save \(saveTime), cleanup \(cleanTime), at each 1,000: \(marks)", named: "probe-\(kind.rawValue).txt")
     }
 }
