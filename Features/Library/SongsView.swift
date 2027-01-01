@@ -112,7 +112,7 @@ struct SongRow: View {
     var body: some View {
         VStack(alignment: .leading) {
             Text(song.title).font(.body)
-            Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            Text(detail).font(.subheadline).foregroundStyle(.primary.opacity(0.7)) // .secondary fails the contrast check
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(AccessibilityID.songRow(song.fileName))
