@@ -9,7 +9,8 @@ struct LyricsView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Group {
+        ZStack { // also there while nothing is shown yet, or the task below would never start
+            Color.clear
             switch lyrics {
             case .synced(let lines): SyncedLyrics(lines: lines, lyrics: .synced(lines))
             case .plain(let lines):

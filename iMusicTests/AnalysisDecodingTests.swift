@@ -39,8 +39,8 @@ struct AnalysisDecodingTests {
 
     /// Both are a sine of 294 Hz that starts at zero and lasts 529,200 samples.
     /// The player reads with AVAudioFile and the analyzer with AVAssetReader, so both are measured.
-    @Test("MP3: the trim never cuts into the music", arguments: ["mp3.mp3", "lame.mp3"])
-    func mp3(file: String) async throws {
+    @Test("MP3: the trim never cuts into the music", arguments: [("mp3.mp3", -21.86), ("lame.mp3", -22.35)])
+    func mp3(file: String, loudness: Double) async throws {
         let song = try fixture(file)
         let result = try await analyzer.analyze(song)
         let read = try await decode(song), played = try decodeForPlaying(song)
@@ -51,7 +51,7 @@ struct AnalysisDecodingTests {
         #expect(Int64(read.count) == result.decodedFrames)
         #expect(result.trim.start <= playedOffset, "\(note)")
         #expect(played.count - result.trim.start - result.trim.end == 529_200, "\(note)")
-        #expect(abs(try #require(result.loudness) + 21.86) < 0.1)
+        #expect(abs(try #require(result.loudness) - loudness) < 0.1)
     }
 
     private func decodeForPlaying(_ url: URL) throws -> [Float] {
@@ -94,25 +94,6 @@ struct AnalysisDecodingTests {
     }
 
     // MARK: Helpers
-
-    /// Writes another encoder name, and the checksum that belongs to it.
-    private func rename(_ name: String, in data: Data) throws -> Data {
-        var bytes = [UInt8](data)
-        let header = try MP3Header { offset, count in data.dropFirst(Int(offset)).prefix(count) }
-        let frame = Int(header.firstFrameOffset)
-        let old = Array(try #require(header.encoder).utf8)
-        let position = try #require((frame..<(frame + 300)).first { bytes[$0..<($0 + old.count)].elementsEqual(old) })
-        bytes.replaceSubrange(position..<(position + 9), with: Array(name.utf8.prefix(9)))
-        // The LAME checksum covers the first 190 bytes of the frame.
-        var checksum: UInt16 = 0
-        for byte in bytes[frame..<(position + 34)] {
-            checksum ^= UInt16(byte)
-            for _ in 0..<8 { checksum = checksum & 1 == 1 ? checksum >> 1 ^ 0xA001 : checksum >> 1 }
-        }
-        bytes[position + 34] = UInt8(checksum >> 8)
-        bytes[position + 35] = UInt8(checksum & 255)
-        return Data(bytes)
-    }
 
     /// The left channel, exactly as the player will get it.
     private func decode(_ url: URL) async throws -> [Float] {

@@ -62,21 +62,26 @@ struct SearchView: View {
         case .song(let song): header("Best Match"); LibrarySongRow(song: song) { play(results.songs, song) }
         case nil: EmptyView()
         }
-        if !results.songs.isEmpty {
+        // The best match is not shown a second time.
+        let songs = results.songs.filter { results.best != .song($0) }
+        if !songs.isEmpty {
             header("Songs")
-            ForEach(results.songs) { song in LibrarySongRow(song: song) { play(results.songs, song) } }
+            ForEach(songs) { song in LibrarySongRow(song: song) { play(results.songs, song) } }
         }
-        if !results.albums.isEmpty {
+        let albums = results.albums.filter { results.best != .album($0) }
+        if !albums.isEmpty {
             header("Albums")
-            ForEach(results.albums) { albumLine($0) }
+            ForEach(albums) { albumLine($0) }
         }
-        if !results.artists.isEmpty {
+        let artists = results.artists.filter { results.best != .artist($0) }
+        if !artists.isEmpty {
             header("Artists")
-            ForEach(results.artists) { ArtistLink(artist: $0) }
+            ForEach(artists) { ArtistLink(artist: $0) }
         }
-        if !results.playlists.isEmpty {
+        let playlists = results.playlists.filter { results.best != .playlist($0) }
+        if !playlists.isEmpty {
             header("Playlists")
-            ForEach(results.playlists) { playlist in NavigationLink(value: Route.playlist(playlist.id)) { PlaylistLine(playlist: playlist) }.libraryListRow() }
+            ForEach(playlists) { playlist in NavigationLink(value: Route.playlist(playlist.id)) { PlaylistLine(playlist: playlist) }.libraryListRow() }
         }
     }
 

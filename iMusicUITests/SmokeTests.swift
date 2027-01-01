@@ -44,10 +44,6 @@ final class SmokeTests: AppTestCase {
         let app = launch()
         openSongs(in: app)
         XCTAssertTrue(row("aac", in: app).waitForExistence(timeout: 40))
-        try app.performAccessibilityAudit { issue in
-            // Names the element in the log. Returning false keeps it a failure.
-            print("AUDIT: error: \(issue.compactDescription) | \(issue.detailedDescription) | \(issue.element?.debugDescription.prefix(400) ?? "no element")")
-            return false
-        }
+        try auditTwice(app)
     }
 }

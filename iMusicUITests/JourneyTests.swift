@@ -24,7 +24,11 @@ final class JourneyTests: AppTestCase {
         XCTAssertTrue(app.staticTexts["Up Next"].waitForExistence(timeout: 10))
         keepScreenshot("up next")
         element(AccessibilityID.playerLyrics, in: app).tap()
-        XCTAssertTrue(app.staticTexts["No lyrics in this file"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'No lyrics in this file'")).firstMatch.waitForExistence(timeout: 10))
+        keepScreenshot("lyrics")
+        element(AccessibilityID.playerLyrics, in: app).tap() // closes the panel
+        sleep(6) // the waveform is measured while the song plays
+        keepScreenshot("player with waveform")
 
         element(AccessibilityID.playerClose, in: app).tap()
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
@@ -57,11 +61,31 @@ final class JourneyTests: AppTestCase {
         app.buttons[AccessibilityID.newPlaylistSave].tap()
         XCTAssertTrue(name.waitForNonExistence(timeout: 20))
 
-        app.navigationBars.buttons.firstMatch.tap() // back to Library
-        element(AccessibilityID.library("playlists"), in: app).tap()
+        XCTAssertTrue(app.navigationBars["Add to Playlist"].waitForNonExistence(timeout: 10), "the sheet must close too")
+        let playlists = element(AccessibilityID.library("playlists"), in: app)
+        goBack(to: playlists, in: app)
+        playlists.tap()
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Evening'")).firstMatch.tap()
         XCTAssertTrue(row("aac", in: app).waitForExistence(timeout: 20))
         keepScreenshot("playlist")
+    }
+
+    @MainActor func testSmartPlaylistFillsItself() {
+        let app = launch()
+        openSongs(in: app)
+        openTab("Smart", in: app)
+        app.buttons["New Smart Playlist"].firstMatch.tap()
+        let name = app.textFields[AccessibilityID.newPlaylistName]
+        XCTAssertTrue(name.waitForExistence(timeout: 20))
+        name.tap()
+        name.typeText("Best sound")
+        app.buttons["Add Rule"].firstMatch.tap()
+        app.buttons["Hi-Res"].firstMatch.tap()
+        keepScreenshot("rules")
+        app.buttons[AccessibilityID.newPlaylistSave].tap()
+        XCTAssertTrue(row("hires", in: app).waitForExistence(timeout: 20))
+        XCTAssertFalse(row("aac", in: app).exists)
+        keepScreenshot("smart playlist")
     }
 
     /// Not a check of every detail: each screen opens, and its picture is kept.
@@ -72,19 +96,17 @@ final class JourneyTests: AppTestCase {
         XCTAssertTrue(album.waitForExistence(timeout: 30))
         keepScreenshot("albums")
         album.tap()
-        XCTAssertTrue(row("a01", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(row("a02", in: app).waitForExistence(timeout: 20))
         keepScreenshot("album")
-        app.navigationBars.buttons.firstMatch.tap()
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(element(AccessibilityID.library("songs"), in: app).waitForExistence(timeout: 20))
+        goBack(to: album, in: app)
+        goBack(to: element(AccessibilityID.library("songs"), in: app), in: app)
         keepScreenshot("library")
 
         for part in ["artists", "genres", "folders", "formats"] {
             element(AccessibilityID.library(part), in: app).tap()
             XCTAssertTrue(element(AccessibilityID.library("songs"), in: app).waitForNonExistence(timeout: 20), part)
             keepScreenshot(part)
-            app.navigationBars.buttons.firstMatch.tap()
-            XCTAssertTrue(element(AccessibilityID.library("songs"), in: app).waitForExistence(timeout: 20), part)
+            goBack(to: element(AccessibilityID.library("songs"), in: app), in: app)
         }
         openTab("Smart", in: app)
         XCTAssertTrue(app.staticTexts["Smart collections"].waitForExistence(timeout: 20))

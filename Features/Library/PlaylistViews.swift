@@ -180,10 +180,10 @@ struct NewPlaylistView: View {
         Task {
             do {
                 let id = try await model.store.createPlaylist(trimmed, songs: songs)
-                dismiss()
+                model.sheet = nil // also when this screen was opened from Add to Playlist
                 if songs.isEmpty { model.open(.playlist(id)) } else { model.show(.init(title: "Added to \(trimmed)")) }
             } catch {
-                dismiss()
+                model.sheet = nil
                 model.notice = "The playlist couldn’t be saved. Try again."
             }
         }

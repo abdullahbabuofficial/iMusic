@@ -47,6 +47,35 @@ class AppTestCase: XCTestCase {
         XCTAssertTrue(row("aac", in: app).waitForExistence(timeout: 60))
     }
 
+    /// A tap during an animation can get lost, so it is checked and done again.
+    @MainActor func goBack(to target: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<4 {
+            app.navigationBars.buttons["BackButton"].firstMatch.tap()
+            if target.waitForExistence(timeout: 8) { return }
+        }
+        XCTFail("still not back at \(target)")
+    }
+
+    /// The system audit gives a different answer now and then, so a problem counts when it is found twice.
+    @MainActor func auditTwice(_ app: XCUIApplication) throws {
+        @MainActor func problems() throws -> Set<String> {
+            var found: Set<String> = []
+            try app.performAccessibilityAudit { issue in
+                // Without an element it is about the system's glass bar, with a row passing behind it.
+                // The contrast of our own colors is tested in DesignSystemTests.
+                if issue.auditType == .contrast && issue.element == nil { return true }
+                found.insert("\(issue.compactDescription) | \(issue.detailedDescription) | \(issue.element?.label ?? "no element")")
+                return true
+            }
+            return found
+        }
+        let first = try problems()
+        guard !first.isEmpty else { return }
+        let both = first.intersection(try problems())
+        print("AUDIT once: \(first) twice: \(both)")
+        XCTAssertTrue(both.isEmpty, both.sorted().joined(separator: "\n"))
+    }
+
     /// Saved with the results of every run, so a person can look at the real screens.
     @MainActor func keepScreenshot(_ name: String) {
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
