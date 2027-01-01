@@ -172,6 +172,8 @@ struct AppSheets: ViewModifier {
                 case .editTags(let id): EditTagsView(id: id)
                 case .addToPlaylist(let songs): AddToPlaylistView(songs: songs)
                 case .newPlaylist(let songs): NewPlaylistView(songs: songs)
+                case .newSmartPlaylist: SmartRulesView(playlist: nil)
+                case .editRules(let id): SmartRulesView(playlist: id)
                 }
             }
             .environment(model)

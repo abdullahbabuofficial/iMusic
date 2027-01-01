@@ -59,6 +59,7 @@ struct PlaylistActions: View {
         Button(playlist.isPinned ? "Unpin" : "Pin to Top", systemImage: playlist.isPinned ? "pin.slash" : "pin") {
             Task { try? await model.store.setPinned(!playlist.isPinned, playlist: playlist.id) }
         }
+        if playlist.isSmart { Button("Edit Rules", systemImage: "slider.horizontal.3") { model.sheet = .editRules(playlist.id) } }
         if let rename { Button("Rename", systemImage: "pencil", action: rename) }
         Button("Duplicate", systemImage: "plus.square.on.square") {
             Task { _ = try? await model.store.duplicatePlaylist(playlist.id, named: String(localized: "\(playlist.name) copy")) }
