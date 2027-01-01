@@ -80,11 +80,11 @@ extension View {
 }
 
 extension View {
-    /// For rows in a plain `List`: the 20 point margin and 60 point height of Figma, on the page color.
-    /// Give the list itself `.scrollContentBackground(.hidden)` and `.background(Color.bgPrimary)`.
+    /// For rows in a plain `List`: the 20 point margin and 60 point height of Figma.
+    /// The row is clear. Give the list itself `.scrollContentBackground(.hidden)` and `.background(Color.bgPrimary)`.
     func libraryListRow() -> some View {
         listRowInsets(EdgeInsets(top: 0, leading: Spacing.s20, bottom: 0, trailing: Spacing.s20))
-            .listRowBackground(Color.bgPrimary)
+            .listRowBackground(Color.clear)
             .listRowSeparatorTint(.separator)
     }
 }

@@ -73,13 +73,14 @@ struct ArtworkPlaceholder: View {
         LinearGradient(colors: [RGBA(0x3C384A).color, RGBA(0x1A1721).color], startPoint: .top, endPoint: .bottom)
             .overlay {
                 Canvas { context, size in
-                    let count = size.width < 100 ? 9 : 41
+                    let isSmall = size.width < 100
+                    let count = isSmall ? 9 : 41
                     let step = size.width * 0.75 / CGFloat(count), width = step * 0.62
                     for (index, height) in Waveform.bars(title: title, count: count).enumerated() {
                         let tall = max(width, height * size.height * 0.5)
                         let bar = CGRect(x: size.width * 0.125 + CGFloat(index) * step + (step - width) / 2,
                                          y: (size.height - tall) / 2, width: width, height: tall)
-                        context.fill(Path(roundedRect: bar, cornerRadius: width / 2), with: .color(.white.opacity(0.34)))
+                        context.fill(Path(roundedRect: bar, cornerRadius: width / 2), with: .color(.white.opacity(isSmall ? 0.55 : 0.34)))
                     }
                 }
             }
