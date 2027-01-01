@@ -12,3 +12,4 @@ extension URL { func startAccessingSecurityScopedResource()->Bool{true}; func st
 actor ArtworkStore { init(folder:URL){}; static func defaultFolder()->URL{URL(filePath:"")}; func save(_ d:Data)->String?{nil} }
 extension LibraryDatabase { init(modelContainer: ModelContainer){ self.init(modelContext: ModelContext(modelContainer)) } }
 extension URL { static var applicationSupportDirectory: URL { URL(filePath:"/x") } }
+extension String { init(localized text: String) { self = text } }

@@ -41,7 +41,9 @@ struct SongsView: View {
                                    description: Text("Close iMusic and open it again. Your music is safe."))
         case .ready(let songs):
             List(songs) { song in
-                SongRow(song: song)
+                SongRow(SongRowContent(song))
+                    .accessibilityIdentifier(AccessibilityID.songRow(song.fileName))
+                    .libraryListRow()
                     .swipeActions {
                         Button("Remove", systemImage: "trash", role: .destructive) { remove(song) }
                     }
@@ -102,38 +104,6 @@ struct SongsView: View {
             } catch {
                 message = "iMusic can’t open this folder. Try linking it again."
             }
-        }
-    }
-}
-
-struct SongRow: View {
-    let song: TrackRow
-
-    var body: some View {
-        VStack(alignment: .leading) {
-            Text(song.title).font(.body)
-            Text(detail).font(.subheadline).foregroundStyle(.primary.opacity(0.7)) // .secondary fails the contrast check
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(AccessibilityID.songRow(song.fileName))
-    }
-
-    private var detail: String {
-        switch song.availability {
-        case .ready: [song.artist, format].filter { !$0.isEmpty }.joined(separator: " · ")
-        case .notDownloaded: String(localized: "In iCloud, not on this iPhone")
-        case .sourceMissing: String(localized: "Folder not connected")
-        case .damaged: String(localized: "This file is damaged")
-        case .unsupported: String(localized: "iPhone can’t play this format")
-        case .copyProtected: String(localized: "Copy protected")
-        }
-    }
-
-    private var format: String {
-        switch song.badge {
-        case .hiRes: String(localized: "Hi-Res")
-        case .lossless: String(localized: "Lossless")
-        case .compressed(let codec): codec.rawValue.uppercased()
         }
     }
 }
