@@ -114,10 +114,11 @@ private struct WelcomePage: View {
                 // The covers get what the words leave, so large text still fits.
                 ScrollView {
                     VStack(spacing: Spacing.s24) {
-                        WelcomeCovers().frame(minHeight: 160, maxHeight: .infinity)
-                        words.padding(.horizontal, Spacing.s20).padding(.bottom, Spacing.s16)
+                        WelcomeCovers()
+                            .frame(minHeight: 160, maxHeight: .infinity)
+                            .padding(.top, -space.safeAreaInsets.top) // up behind the clock
+                        words.padding(.horizontal, Spacing.s20).padding(.bottom, Spacing.s16).frame(maxWidth: 560)
                     }
-                    .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity, minHeight: space.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)

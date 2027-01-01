@@ -2,36 +2,45 @@ import SwiftUI
 
 /// Made-up covers for the first screen, before the person has any of their own. Drawn here, so no pictures are shipped.
 struct WelcomeCovers: View {
-    private static let columns: [[CoverDrawing.Motif]] = [[.rings, .stripes, .petals, .sunset], [.petals, .rain, .records, .rings], [.sunset, .globe, .stripes, .rain]]
+    /// The columns start at different heights, and repeat when there are more of them.
+    private static let starts = [0.45, 0.75, 0.15]
 
     var body: some View {
         GeometryReader { space in
-            let side = max(112, (space.size.width - Spacing.s12) / 2.9)
-            HStack(alignment: .top, spacing: Spacing.s12) {
-                ForEach(Self.columns.indices, id: \.self) { column in
+            let side = min(max(112, (space.size.width - Spacing.s12) / 2.9), 176), step = side + Spacing.s12
+            // An odd number, so that one column is in the middle. The outer ones go past the edges.
+            let half = Int((space.size.width / 2 / step).rounded(.up)), rows = Int((space.size.height / step).rounded(.up)) + 1
+            ZStack(alignment: .top) {
+                ForEach(-half...half, id: \.self) { column in
                     VStack(spacing: Spacing.s12) {
-                        ForEach(Self.columns[column], id: \.self) { motif in
-                            CoverDrawing(motif: motif)
+                        ForEach(0..<rows, id: \.self) { row in
+                            CoverDrawing(motif: motif(column: column + half, row: row))
                                 .frame(width: side, height: side)
                                 .clipShape(.rect(cornerRadius: Radius.lg, style: .continuous))
                         }
                     }
-                    .offset(y: [-side * 0.45, -side * 0.75, -side * 0.15][column])
+                    .offset(x: Double(column) * step, y: -side * Self.starts[(column + half) % Self.starts.count])
                 }
             }
             .frame(width: space.size.width, height: space.size.height, alignment: .top)
         }
         .clipped()
         .mask {
-            LinearGradient(stops: [.init(color: .black.opacity(0.2), location: 0), .init(color: .black, location: 0.16),
+            LinearGradient(stops: [.init(color: .black.opacity(0.1), location: 0), .init(color: .black, location: 0.24),
                                    .init(color: .black, location: 0.6), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
         }
         .accessibilityHidden(true)
     }
+
+    /// Steps of 3 through 7 motifs: no cover has the same one beside, above or below it.
+    private func motif(column: Int, row: Int) -> CoverDrawing.Motif {
+        let all = CoverDrawing.Motif.allCases
+        return all[(column * 3 + row) % all.count]
+    }
 }
 
 private struct CoverDrawing: View {
-    enum Motif: Hashable { case rings, sunset, rain, petals, globe, records, stripes }
+    enum Motif: CaseIterable { case rings, stripes, petals, sunset, rain, records, globe }
 
     let motif: Motif
 
