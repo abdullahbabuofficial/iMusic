@@ -203,12 +203,12 @@ struct MediaLibrarySyncTests {
         await LibraryScanner(store: store, access: access, artwork: ArtworkStore(folder: folder.appending(path: ".art"))).scanToEnd(source)
 
         let songs = LibrarySongFiles(store: store, access: access, musicApp: library)
-        let file = try await row("First Light").id
+        let file = try await row("First Light").id, here = try await row("A").id, inCloud = try await row("B").id
         #expect(await songs.open(file)?.url.lastPathComponent == "a01.flac")
-        #expect(await songs.open(try row("A").id)?.url.scheme == "ipod-library")
-        #expect(await songs.open(try row("B").id) == nil)
+        #expect(await songs.open(here)?.url.scheme == "ipod-library")
+        #expect(await songs.open(inCloud) == nil)
         let all = try #require(await songs.library())
-        #expect(all.all.count == 3 && Set(all.playable) == [file, try await row("A").id])
+        #expect(all.all.count == 3 && Set(all.playable) == [file, here])
     }
 
     @Test("What can play", arguments: [
