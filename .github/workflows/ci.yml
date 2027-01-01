@@ -40,6 +40,7 @@ jobs:
       core: ${{ steps.plan.outputs.core }}
       app: ${{ steps.plan.outputs.app }}
       suite: ${{ steps.plan.outputs.suite }}
+      devices: ${{ steps.plan.outputs.devices }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,7 +57,7 @@ jobs:
           INPUT_SUITE: ${{ inputs.suite }}
         run: |
           set -euo pipefail
-          core=false; app=false; suite=smoke
+          core=false; app=false; suite=smoke; ipad=true
 
           case "$EVENT" in
             pull_request | push)
@@ -70,6 +71,8 @@ jobs:
               if grep -qE '^(Packages/iMusicCore/|\.github/workflows/ci\.yml$)' <<<"$files"; then core=true; fi
               # Everything except documents and AI tool settings can change the app. New folders count by default.
               if grep -vE '^(docs/|design/|\.claude/|\.codex/|\.agents/|\.gitignore$)|\.md$' <<<"$files" | grep -q .; then app=true; fi
+              # The iPad needs its own run only when a screen can look different.
+              grep -qE '^(App/|Features/|DesignSystem/|iMusicUITests/|project\.yml$)' <<<"$files" || ipad=false
               # App tests run on pull requests that are ready. main was tested in its pull request,
               # so a push to main runs only the core tests.
               if [[ "$EVENT" == push || "$DRAFT" == true ]]; then app=false; fi
@@ -85,7 +88,9 @@ jobs:
               ;;
           esac
 
-          { echo "core=$core"; echo "app=$app"; echo "suite=$suite"; } | tee -a "$GITHUB_OUTPUT"
+          devices='{"device":"iPhone","match":"^iPhone 17$"}'
+          if [[ "$ipad" == true ]]; then devices+=',{"device":"iPad","match":"^iPad \\(A16\\)$"}'; fi
+          { echo "devices=[$devices]"; echo "core=$core"; echo "app=$app"; echo "suite=$suite"; } | tee -a "$GITHUB_OUTPUT"
 
   core:
     name: iMusicCore on Linux
@@ -121,9 +126,7 @@ jobs:
     strategy:
       fail-fast: false # one run shows both results
       matrix:
-        include:
-          - { device: iPhone, match: '^iPhone 17$' }
-          - { device: iPad, match: '^iPad \(A16\)$' }
+        include: ${{ fromJSON(needs.changes.outputs.devices) }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
       SUITE: ${{ needs.changes.outputs.suite }}

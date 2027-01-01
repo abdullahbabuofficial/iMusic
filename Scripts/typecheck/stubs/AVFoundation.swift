@@ -51,12 +51,12 @@ public struct AVMetadataKeySpace: Sendable { public static var id3: AVMetadataKe
 extension AVMetadataItem {
     public class func identifier(forKey key: Any, keySpace: AVMetadataKeySpace) -> AVMetadataIdentifier? { nil }
 }
-public class AVAudioFormat {}
+public class AVAudioFormat { public var streamDescription: UnsafePointer<AudioStreamBasicDescription> { fatalError() }; }
 public class AVAudioPCMBuffer {
     public init?(pcmFormat: AVAudioFormat, frameCapacity: UInt32) { nil }
     public var frameLength: UInt32 { 0 }
 }
-public class AVAudioFile {
+public class AVAudioFile { public var length: Int64 { 0 }; public var fileFormat: AVAudioFormat { fatalError() }; 
     public init(forReading url: URL) throws {}
     public var processingFormat: AVAudioFormat { AVAudioFormat() }
     public func read(into buffer: AVAudioPCMBuffer) throws {}
