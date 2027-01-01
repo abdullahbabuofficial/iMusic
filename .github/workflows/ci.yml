@@ -20,6 +20,11 @@ on:
         type: choice
         options: [smoke, full, ios26]
         default: smoke
+      xcode:
+        description: 27 is what the App Store gets. 26 has more free Macs
+        type: choice
+        options: ["27", "26"]
+        default: "27"
 
 # Nothing here needs to write to the repository.
 permissions:
@@ -41,6 +46,7 @@ jobs:
       app: ${{ steps.plan.outputs.app }}
       suite: ${{ steps.plan.outputs.suite }}
       ipad: ${{ steps.plan.outputs.ipad }}
+      xcode: ${{ steps.plan.outputs.xcode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,9 +61,13 @@ jobs:
           SCHEDULE: ${{ github.event.schedule }}
           DRAFT: ${{ github.event.pull_request.draft }}
           INPUT_SUITE: ${{ inputs.suite }}
+          INPUT_XCODE: ${{ inputs.xcode }}
         run: |
           set -euo pipefail
           core=false; app=false; suite=smoke; ipad=true
+          # Pull requests use the macOS 26 machines: GitHub often has no free Mac with Xcode 27.
+          # Every night, and by hand before a release, the full suite runs with Xcode 27.
+          xcode=26
 
           case "$EVENT" in
             pull_request | push)
@@ -79,17 +89,17 @@ jobs:
               if [[ "$EVENT" == push || "$DRAFT" == true ]]; then app=false; fi
               ;;
             schedule)
-              if [[ "$SCHEDULE" == "43 3 * * 0" ]]; then window=604800; suite=ios26; else window=86400; suite=full; fi
+              if [[ "$SCHEDULE" == "43 3 * * 0" ]]; then window=604800; suite=ios26; else window=86400; suite=full; xcode=27; fi
               age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
               # Skip when main has not moved since the last scheduled run.
               if (( age < window + 7200 )); then core=true; app=true; fi
               ;;
             workflow_dispatch)
-              core=true; app=true; suite="$INPUT_SUITE"
+              core=true; app=true; suite="$INPUT_SUITE"; xcode="$INPUT_XCODE"
               ;;
           esac
 
-          { echo "ipad=$ipad"; echo "core=$core"; echo "app=$app"; echo "suite=$suite"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "ipad=$ipad"; echo "xcode=$xcode"; echo "core=$core"; echo "app=$app"; echo "suite=$suite"; } | tee -a "$GITHUB_OUTPUT"
 
   core:
     name: iMusicCore on Linux
@@ -120,10 +130,12 @@ jobs:
       && needs.changes.result == 'success'
       && needs.changes.outputs.app == 'true'
       && (needs.core.result == 'success' || needs.core.result == 'skipped')
-    runs-on: xcode-27 # few Macs are free at a time, so one job tests both devices
+    # Few Macs are free at a time, so one job tests both devices.
+    runs-on: ${{ needs.changes.outputs.xcode == '27' && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 60
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_${{ needs.changes.outputs.xcode == '27' && '27.3' || '26.6' }}.app/Contents/Developer
+      IOS: ${{ needs.changes.outputs.xcode }}
       SUITE: ${{ needs.changes.outputs.suite }}
       XCODEGEN_VERSION: 2.49.1
       XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
@@ -136,7 +148,7 @@ jobs:
       - name: Check Xcode
         run: |
           set -euo pipefail
-          test -d "$DEVELOPER_DIR" || { echo "::error::Xcode 27.3 is not on this image"; ls /Applications | grep Xcode; exit 1; }
+          test -d "$DEVELOPER_DIR" || { echo "::error::$DEVELOPER_DIR is not on this image"; ls /Applications | grep Xcode; exit 1; }
           xcodebuild -version
 
       - name: Install XcodeGen
@@ -151,17 +163,12 @@ jobs:
       - name: Generate the Xcode project
         run: xcodegen generate --spec project.yml
 
-      - name: Get the iOS 26.5 simulator
-        if: env.SUITE == 'ios26'
-        run: xcodebuild -downloadPlatform iOS -buildVersion 26.5
-
       - name: Pick simulators and start the iPhone
         id: sim
         run: |
           set -euo pipefail
-          if [[ "$SUITE" == ios26 ]]; then major=26; else major=27; fi
           pick() { # newest runtime of this major version, first device whose name matches
-            xcrun simctl list devices available --json | jq -r --arg major "$major" --arg re "$1" '
+            xcrun simctl list devices available --json | jq -r --arg major "$IOS" --arg re "$1" '
               [ .devices | to_entries[]
                 | (.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)")?) as $v
                 | select($v != null and $v.a == $major)
@@ -171,7 +178,7 @@ jobs:
           }
           iphone=$(pick '^iPhone 17$'); ipad=$(pick '^iPad \(A16\)$')
           [[ -n "$iphone" && -n "$ipad" ]] || { echo "::error::No matching simulator"; xcrun simctl list devices available; exit 1; }
-          { echo "iphone=$iphone"; echo "ipad=$ipad"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "iphone=$iphone"; echo "ipad=$ipad"; echo "xcode=$xcode"; } | tee -a "$GITHUB_OUTPUT"
           # The first start takes minutes. It goes on while the app builds.
           xcrun simctl boot "$iphone"
 

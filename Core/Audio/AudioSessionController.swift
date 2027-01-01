@@ -15,12 +15,16 @@ final class AudioSessionController: Sendable {
         // Talks to another process, so it must not hold up the first screen. `activate` checks it again.
         Task.detached(priority: .userInitiated) { try? Self.configure() }
         // iOS 27 has new notifications for interruptions. Listening to both would resume a song twice.
+        #if compiler(>=6.4) // Xcode 27. Pull requests are also built with Xcode 26, which does not know these names
         if #available(iOS 27, *) {
             listen(to: AVAudioSession.didBecomeInactiveNotification, Self.deactivation)
             listen(to: AVAudioSession.resumptionRecommendationNotification, Self.resumption)
         } else {
             listen(to: AVAudioSession.interruptionNotification, Self.interruption)
         }
+        #else
+        listen(to: AVAudioSession.interruptionNotification, Self.interruption)
+        #endif
         listen(to: AVAudioSession.routeChangeNotification, Self.routeChange)
         listen(to: AVAudioSession.mediaServicesWereResetNotification) { _ in
             try? Self.configure() // a reset also forgets the category
@@ -65,6 +69,7 @@ final class AudioSessionController: Sendable {
         return reason == .oldDeviceUnavailable ? .outputRemoved : nil
     }
 
+    #if compiler(>=6.4)
     @available(iOS 27, *)
     @Sendable private static func deactivation(_ info: [AnyHashable: Any]) -> SessionEvent? {
         guard let context = info[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext,
@@ -77,4 +82,5 @@ final class AudioSessionController: Sendable {
         guard let context = info[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext else { return nil }
         return .interruptionEnded(shouldResume: context.recommendation == .shouldResume)
     }
+    #endif
 }
