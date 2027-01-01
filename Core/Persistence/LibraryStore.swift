@@ -47,9 +47,11 @@ actor LibraryStore {
     // MARK: Changes
 
     /// A new stream for each caller. It ends when the caller stops listening.
-    func changes() -> AsyncStream<LibraryChange> {
+    ///
+    /// - Parameter latestOnly: for screens, which read everything again anyway. A scan sends many changes.
+    func changes(latestOnly: Bool = false) -> AsyncStream<LibraryChange> {
         let id = UUID()
-        let (stream, continuation) = AsyncStream.makeStream(of: LibraryChange.self, bufferingPolicy: .bufferingNewest(64))
+        let (stream, continuation) = AsyncStream.makeStream(of: LibraryChange.self, bufferingPolicy: .bufferingNewest(latestOnly ? 1 : 64))
         listeners[id] = continuation
         continuation.onTermination = { [weak self] _ in
             Task { await self?.stopListening(id) }
@@ -151,7 +153,14 @@ actor LibraryStore {
             _ = try await database.finishPlaylistRemovals(before: startedAt)
             try await database.deletePlays(before: now - Self.playHistory)
         }
-        let removed = try await database.finishRemovals(before: now - age, now: now)
+        try await finishRemovals(nil, before: now - age)
+    }
+
+    /// Completes the removal of these songs only. Others may still wait for Undo.
+    func finishRemovals(of ids: [UUID]) async throws { try await finishRemovals(Set(ids), before: .now) }
+
+    private func finishRemovals(_ ids: Set<UUID>?, before date: Date) async throws {
+        let removed = try await database.finishRemovals(ids, before: date, now: .now)
         guard !removed.isEmpty else { return }
         announce(.tracks(updated: [], removed: removed))
         try await refreshDuplicates() // another copy of the song may have been hidden

@@ -13,6 +13,13 @@ struct RootView: View {
     @Namespace private var space
     @AppStorage(SettingKey.theme) private var theme = Theme.system
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+    @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlOn
+
+    private struct PlayerNotice: Equatable {
+        var message: PlaybackController.Message?
+        var stays: Bool
+    }
 
     init(app: AppContainer) {
         self.app = app
@@ -37,7 +44,13 @@ struct RootView: View {
             }
         }
         .motion(.standard, value: isNew)
-        .alert(model.notice ?? "", isPresented: Binding { model.notice != nil } set: { if !$0 { model.notice = nil } }) {}
+        .modifier(NoticeAlert(isOnTop: !isPlayerShown && model.sheet == nil))
+        .task(id: PlayerNotice(message: app.player.message, stays: ToastBar.staysOpen(voiceOver: isVoiceOverOn, switchControl: isSwitchControlOn))) {
+            // A skipped song is old news after a while. The other messages stay until they are closed.
+            guard case .skipped = app.player.message, !ToastBar.staysOpen(voiceOver: isVoiceOverOn, switchControl: isSwitchControlOn) else { return }
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { app.player.dismissMessage() }
+        }
         .tint(.accentDefault)
         .environment(model)
         .environment(\.artworkLoader, loader)
@@ -77,7 +90,9 @@ struct RootView: View {
 
     @ViewBuilder private var player: some View {
         let screen = NowPlayingView { isPlayerShown = false }
+            .overlay(alignment: .top) { ToastOverlay().padding(.horizontal, Spacing.s20).padding(.top, Spacing.s40) }
             .modifier(AppSheets(isActive: isPlayerShown))
+            .modifier(NoticeAlert(isOnTop: isPlayerShown && model.sheet == nil))
             .environment(model)
             .environment(\.artworkLoader, loader)
         if reduceMotion {
@@ -124,7 +139,6 @@ struct TabScreen<Root: View>: View {
 /// What a screen of a stack shows above the tab bar: Undo, and the progress of a scan.
 private struct Messages: ViewModifier {
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom) {
@@ -134,19 +148,51 @@ private struct Messages: ViewModifier {
                                    onRetry: { Task { await model.rescanAll() } })
                         .accessibilityIdentifier(AccessibilityID.scanProgress)
                 }
-                if let toast = model.toast {
-                    ToastBar(title: toast.title, systemImage: toast.systemImage,
-                             actionTitle: toast.undo == nil ? nil : "Undo",
-                             action: { Task { await model.undo() } },
-                             onClose: { Task { await model.finishToast() } })
-                        .id(toast.id)
-                        .transition(.rise(reduceMotion: reduceMotion))
+                if let message = model.player.message {
+                    ToastBar(title: "\(message.text)", systemImage: "exclamationmark.circle", actionTitle: "Close",
+                             action: { model.player.dismissMessage() }, actionIdentifier: AccessibilityID.playerMessageClose)
+                        .id(message.text)
                 }
+                ToastOverlay()
             }
             .padding(.horizontal, Spacing.s20)
             .padding(.bottom, Spacing.s8)
-            .motion(.standard, value: model.toast?.id)
+            .motion(.standard, value: model.player.message)
         }
+    }
+}
+
+/// What was just done, with Undo.
+private struct ToastOverlay: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            if let toast = model.toast {
+                ToastBar(title: toast.title, systemImage: toast.systemImage,
+                         actionTitle: toast.undo == nil ? nil : "Undo",
+                         action: { Task { await model.undo() } },
+                         onClose: { Task { await model.finishToast() } })
+                    .id(toast.id)
+                    .transition(.rise(reduceMotion: reduceMotion))
+            }
+        }
+        .motion(.standard, value: model.toast?.id)
+    }
+}
+
+/// A message that has to be closed. It comes from the screen on top: iOS shows nothing from a screen that is covered.
+struct NoticeAlert: ViewModifier {
+    let isOnTop: Bool
+    @Environment(AppModel.self) private var environmentModel: AppModel?
+
+    func body(content: Content) -> some View {
+        content.alert(environmentModel?.notice ?? "", isPresented: Binding {
+            isOnTop && environmentModel?.notice != nil
+        } set: {
+            if !$0 && isOnTop { environmentModel?.notice = nil }
+        }) {}
     }
 }
 
@@ -197,6 +243,7 @@ struct AppSheets: ViewModifier {
                 case .editRules(let id): SmartRulesView(playlist: id)
                 }
             }
+            .modifier(NoticeAlert(isOnTop: true))
             .environment(model)
         }
     }

@@ -87,6 +87,18 @@ final class AppModel {
 
     // MARK: Library actions
 
+    /// Does something in the library, and says so when it fails.
+    @discardableResult
+    func attempt(_ problem: LocalizedStringResource, _ work: (LibraryStore) async throws -> Void) async -> Bool {
+        do {
+            try await work(store)
+            return true
+        } catch {
+            notice = problem
+            return false
+        }
+    }
+
     func setFavorite(_ isFavorite: Bool, _ song: UUID) {
         Task {
             do { try await store.setFavorite(isFavorite, for: song) } catch { notice = "This couldn’t be saved. Try again." }
@@ -102,17 +114,17 @@ final class AppModel {
                 return
             }
             show(Toast(title: "Removed \(song.title)", systemImage: "trash",
-                       undo: { [store] in try? await store.undoRemoval(of: song.id) },
-                       finish: { [store] in try? await store.finishRemovals(olderThan: 0) }))
+                       undo: { [weak self] in await self?.attempt("The song couldn’t be brought back. Try Removed Songs in Settings.") { try await $0.undoRemoval(of: song.id) } },
+                       finish: { [store] in try? await store.finishRemovals(of: [song.id]) }))
         }
     }
 
     func deletePlaylist(_ playlist: PlaylistRow) {
         Task {
             await finishToast()
-            guard (try? await store.deletePlaylist(playlist.id)) != nil else { return }
+            guard await attempt("The playlist couldn’t be deleted. Try again.", { try await $0.deletePlaylist(playlist.id) }) else { return }
             show(Toast(title: "Deleted \(playlist.name)", systemImage: "trash",
-                       undo: { [store] in try? await store.undoDeletingPlaylist(playlist.id) },
+                       undo: { [weak self] in await self?.attempt("The playlist couldn’t be brought back.") { try await $0.undoDeletingPlaylist(playlist.id) } },
                        finish: { [store] in try? await store.finishDeletingPlaylist(playlist.id) }))
         }
     }
@@ -150,7 +162,8 @@ final class AppModel {
     // MARK: Adding music
 
     func addFiles(_ result: Result<[URL], any Error>) {
-        guard case .success(let files) = result, !files.isEmpty else { return }
+        guard case .success(let files) = result else { return notice = "The files couldn’t be opened. Try again." }
+        guard !files.isEmpty else { return }
         isAddingFiles = true
         Task {
             defer { isAddingFiles = false }
@@ -170,7 +183,7 @@ final class AppModel {
     }
 
     func linkFolder(_ result: Result<URL, any Error>) {
-        guard case .success(let folder) = result else { return }
+        guard case .success(let folder) = result else { return notice = "iMusic can’t open this folder. Try linking it again." }
         Task { await link(folder) }
     }
 
@@ -191,16 +204,29 @@ final class AppModel {
     }
 
     /// Looks for changes, and shows how far it is.
-    func rescan(_ source: SourceInfo) async {
-        for await phase in await app.scanner.scan(source) { scan = phase }
-        if case .finished(let summary) = scan {
-            show(Toast(title: summary.added == 0 ? "Your library is up to date" : "\(summary.added) songs added"))
-            scan = nil
-        }
-    }
+    func rescan(_ source: SourceInfo) async { await rescan([source]) }
 
     func rescanAll() async {
-        for source in (try? await store.sources()) ?? [] where source.kind != .mediaLibrary { await rescan(source) }
+        guard let sources = try? await store.sources() else { return notice = "Your library couldn’t be read. Try again." }
+        await rescan(sources.filter { $0.kind != .mediaLibrary })
+    }
+
+    /// One folder after the other. A problem stays on screen, also when the next folder is fine.
+    private func rescan(_ sources: [SourceInfo]) async {
+        var problem: ScanPhase?, added = 0
+        for source in sources {
+            for await phase in await app.scanner.scan(source) {
+                scan = phase
+                switch phase {
+                case .stopped: problem = problem ?? phase
+                case .finished(let summary): added += summary.added
+                case .looking, .reading: break
+                }
+            }
+        }
+        scan = problem
+        guard problem == nil else { return }
+        show(Toast(title: added == 0 ? "Your library is up to date" : added == 1 ? "1 song added" : "\(added) songs added"))
     }
 
     func dismissScan() { scan = nil }

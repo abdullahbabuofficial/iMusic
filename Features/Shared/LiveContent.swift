@@ -8,7 +8,7 @@ final class Live<Value: Sendable> {
     private(set) var state: ScreenState<Value> = .loading
 
     func follow(_ store: LibraryStore, isEmpty: @MainActor (Value) -> Bool, load: @MainActor (LibraryStore) async throws -> Value) async {
-        let changes = await store.changes()
+        let changes = await store.changes(latestOnly: true)
         await read(store, isEmpty, load)
         for await _ in changes {
             if Task.isCancelled { return }

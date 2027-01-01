@@ -37,13 +37,18 @@ extension LibraryDatabase {
             let keys = patches.map(\.locationKey)
             var paths = FetchDescriptor<IgnoredFile>(predicate: #Predicate { keys.contains($0.locationKey) })
             paths.propertiesToFetch = [\.locationKey]
-            let ignored = Set(try context.fetch(paths).map(\.locationKey))
+            var ignored = Set(try context.fetch(paths).map(\.locationKey))
             // A removed song stays away after a rename. Importing it again is a choice, so that brings it back.
             var removedFiles: Set<String> = []
             if source.kindRaw == SourceKind.linkedFolder.rawValue {
                 var files = FetchDescriptor<IgnoredFile>(predicate: #Predicate { $0.sourceID == sourceID })
                 files.propertiesToFetch = [\.fingerprint]
                 removedFiles = Set(try context.fetch(files).compactMap(\.fingerprint))
+            }
+            // The Music app gives a song a new ID now and then. A removed one stays away under its new ID too.
+            if source.kindRaw == SourceKind.mediaLibrary.rawValue {
+                let new = patches.filter { $0.existingID == nil && !ignored.contains($0.locationKey) && catalog.songID(at: $0.locationKey) == nil }
+                ignored.formUnion(try Self.renumberRemoved(new, in: sourceID, context))
             }
             // One fetch for the whole batch. The catalog knows which files are already in the library.
             let wanted = patches.compactMap { $0.existingID ?? catalog.songID(at: $0.locationKey) }
@@ -72,6 +77,33 @@ extension LibraryDatabase {
             try Self.removeEmptyGroups(in: context, &catalog)
             return written
         }
+    }
+
+    /// Gives removed Music app songs the location of the new song with the same title, artist, album and
+    /// length. Returns those locations.
+    private static func renumberRemoved(_ patches: [TrackPatch], in sourceID: UUID, _ context: ModelContext) throws -> Set<String> {
+        guard !patches.isEmpty else { return [] }
+        let files = try context.fetch(FetchDescriptor<IgnoredFile>(predicate: #Predicate { $0.sourceID == sourceID }))
+        guard !files.isEmpty else { return [] }
+        func signature(_ tags: TrackTags, _ duration: Double) -> [String] {
+            MediaSong(persistentID: 0, title: tags.title, artist: tags.artist, album: tags.album, duration: duration).signature
+        }
+        let decoder = JSONDecoder(), encoder = JSONEncoder()
+        var removed: [[String]: (file: IgnoredFile, copy: RemovedTrack)] = [:]
+        for file in files {
+            guard let copy = try? decoder.decode(RemovedTrack.self, from: file.trackData),
+                  let tags = try? decoder.decode(TrackTags.self, from: copy.fileTagsData) else { continue }
+            removed[signature(tags, copy.duration)] = (file, copy)
+        }
+        var locations: Set<String> = []
+        for patch in patches {
+            guard var (file, copy) = removed.removeValue(forKey: signature(patch.tags, patch.duration)) else { continue }
+            copy.locationKey = patch.locationKey
+            file.trackData = try encoder.encode(copy)
+            file.locationKey = patch.locationKey
+            locations.insert(patch.locationKey)
+        }
+        return locations
     }
 
     /// Returns the new effective tags, or nil when the tags did not change.
@@ -127,14 +159,15 @@ extension LibraryDatabase {
 
     /// Completes removals asked for before `date`. Also called at launch, so a removal
     /// survives a crash. The music file itself is never touched here.
-    func finishRemovals(before date: Date, now: Date) throws -> Set<UUID> {
+    /// - Parameter ids: only these songs. Nil is every song that was asked for before `date`.
+    func finishRemovals(_ ids: Set<UUID>? = nil, before date: Date, now: Date) throws -> Set<UUID> {
         let asked = #Predicate<Track> { if let asked = $0.removalRequestedAt { asked <= date } else { false } }
         // At most launches there is nothing to do, and then the catalog can wait.
         guard try read({ try $0.fetchCount(FetchDescriptor(predicate: asked)) }) > 0 else { return [] }
         return try write { context, catalog in
             let encoder = JSONEncoder()
             var removed: Set<UUID> = []
-            for track in try context.fetch(FetchDescriptor<Track>(predicate: asked)) {
+            for track in try context.fetch(FetchDescriptor<Track>(predicate: asked)) where ids?.contains(track.id) != false {
                 removed.insert(track.id)
                 if let copy = RemovedTrack(track) {
                     context.insert(IgnoredFile(

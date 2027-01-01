@@ -1,5 +1,5 @@
 @_exported import Foundation
-public final class UIImage: Sendable { public init?(contentsOfFile: String) {}; public var size: CGSize { .zero } }
+public final class UIImage: Sendable { public init?(contentsOfFile: String) {}; public init?(data: Data) {}; public var size: CGSize { .zero } }
 public let MPMediaItemPropertyPersistentID = "id", MPMediaItemPropertyPlaybackDuration = "d", MPMediaItemPropertyTitle = "t", MPMediaItemPropertyArtist = "a", MPMediaItemPropertyAlbumTitle = "b", MPMediaItemPropertyArtwork = "w"
 public let MPNowPlayingInfoPropertyMediaType = "m", MPNowPlayingInfoPropertyElapsedPlaybackTime = "e", MPNowPlayingInfoPropertyPlaybackRate = "r", MPNowPlayingInfoPropertyDefaultPlaybackRate = "f"
 public enum MPNowPlayingInfoMediaType: UInt { case none, audio, video }

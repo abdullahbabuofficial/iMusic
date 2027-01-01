@@ -62,16 +62,19 @@ class AppTestCase: XCTestCase {
     @MainActor func audit(_ app: XCUIApplication, reopen: @MainActor (XCUIApplication) -> Void) throws {
         @MainActor func problems() throws -> [String: String] {
             var found: [String: String] = [:]
-            let tabBar = app.tabBars.firstMatch
+            let tabBar = app.tabBars.firstMatch, isPad = UIDevice.current.userInterfaceIdiom == .pad
             let barTop = tabBar.exists && tabBar.frame.minY > app.frame.midY ? tabBar.frame.minY : .infinity
             try askSystem(app) { issue in
                 // Without an element it is about the system's glass bar, with a row passing behind it.
                 // The contrast of our own colors is tested in DesignSystemTests.
-                if issue.auditType == .contrast && issue.element == nil { return true }
+                if issue.auditType == .contrast && issue.element == nil {
+                    print("AUDIT left out: \(issue.detailedDescription)")
+                    return true
+                }
                 // iOS fades a row that slides under the tab bar. It is read after scrolling, not there.
                 if issue.auditType == .contrast, let element = issue.element, element.frame.maxY > barTop { return true }
                 // The tabs at the top of an iPad are the system's UILabel. iMusic makes none: all its text is SwiftUI.
-                if issue.auditType == .dynamicType, issue.element == nil, issue.detailedDescription.contains("UILabel") { return true }
+                if isPad, issue.auditType == .dynamicType, issue.element == nil, issue.detailedDescription.contains("UILabel") { return true }
                 let problem = "\(issue.compactDescription) | \(issue.detailedDescription) | \(issue.element?.label ?? "no element")"
                 found[problem] = issue.element.map { "\($0.frame)" } ?? ""
                 return true

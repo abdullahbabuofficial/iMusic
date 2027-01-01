@@ -6,7 +6,7 @@ struct UpNextView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let player = model.player
+        let player = model.player, songs = player.upcoming
         VStack(alignment: .leading, spacing: Spacing.s8) {
             HStack {
                 VStack(alignment: .leading, spacing: 0) {
@@ -23,7 +23,7 @@ struct UpNextView: View {
                     .foregroundStyle(Color.labelOnArt)
             } else {
                 List {
-                    ForEach(player.upcoming) { item in
+                    ForEach(songs) { item in
                         if let song = item.song {
                             SongRow(SongRowContent(song)) { player.jump(to: item.id) }
                                 .listRowInsets(EdgeInsets())
@@ -35,8 +35,9 @@ struct UpNextView: View {
                                 .accessibilityIdentifier("queue.row.\(song.fileName)")
                         }
                     }
-                    .onMove { player.move(fromOffsets: $0, toOffset: $1) }
-                    .onDelete { places in player.remove(Set(places.map { player.upcoming[$0].id })) }
+                    // A song can end during the drag, so the songs are named, not their places.
+                    .onMove { places, target in player.move(places.map { songs[$0].id }, before: target < songs.count ? songs[target].id : nil) }
+                    .onDelete { places in player.remove(Set(places.map { songs[$0].id })) }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)

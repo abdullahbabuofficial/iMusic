@@ -165,6 +165,37 @@ struct MediaLibrarySyncTests {
         #expect(try await rows().map(\.title) == ["B"])
     }
 
+    @Test("A removed song stays away when the Music app gives it a new ID, and Restore brings its history back")
+    func removedAndRenumbered() async throws {
+        let library = FakeMediaLibrary(songs: [MediaLibrarySong(1, "A"), MediaLibrarySong(2, "B")]), sync = sync(library)
+        _ = try await sync.connect()
+        let id = try await row("A").id
+        try await store.setFavorite(true, for: id)
+        try await store.requestRemoval(of: id)
+        try await store.finishRemovals(of: [id])
+        library.set([MediaLibrarySong(91, "A"), MediaLibrarySong(2, "B")])
+        _ = try await sync.sync()
+        _ = try await sync.sync()
+        #expect(try await rows().map(\.title) == ["B"])
+        try await store.restore([id])
+        _ = try await sync.sync()
+        let song = try await row("A")
+        #expect(song.id == id && song.isFavorite && song.musicAppID == 91 && song.availability == .ready)
+        #expect(try await rows().count == 2)
+    }
+
+    @Test("Finishing one removal leaves another one waiting for Undo")
+    func twoRemovals() async throws {
+        let library = FakeMediaLibrary(songs: [MediaLibrarySong(1, "A"), MediaLibrarySong(2, "B")]), sync = sync(library)
+        _ = try await sync.connect()
+        let a = try await row("A").id, b = try await row("B").id
+        try await store.requestRemoval(of: a)
+        try await store.requestRemoval(of: b)
+        try await store.finishRemovals(of: [a])
+        try await store.undoRemoval(of: b)
+        #expect(try await rows().map(\.id) == [b])
+    }
+
     @Test("Losing the memory file only costs time")
     func memoryLost() async throws {
         let sync = sync(FakeMediaLibrary(songs: [MediaLibrarySong(1, "A"), MediaLibrarySong(2, "B", availability: .copyProtected)]))

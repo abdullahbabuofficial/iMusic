@@ -312,8 +312,10 @@ actor EngineRenderer: AudioRendering {
     }
 
     private func refuse(_ load: LoadID) {
+        // The next song can be the one that is refused. The player only knows the one that is heard.
+        let heard = loads.first?.id ?? load, position = clock.position()
         unload()
-        listener.yield(.refused(load))
+        listener.yield(.refused(heard, at: position?.load == heard ? position?.seconds : nil))
     }
 
     private func sendWhenHeard(_ event: RenderEvent) {

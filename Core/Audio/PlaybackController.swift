@@ -41,6 +41,8 @@ final class PlaybackController {
 
     private(set) var current: TrackRow?
     private(set) var isPlaying = false
+    /// Also true on the last song when Repeat is on.
+    private(set) var canGoNext = false
     /// Sound stopped because the file is read too slowly.
     private(set) var isStalled = false
     private(set) var upcoming: [UpcomingSong] = []
@@ -152,6 +154,7 @@ final class PlaybackController {
         guard queue.current != nil, !isPlaying else { return }
         pauseReason = nil
         message = nil
+        isStalled = false
         setPlaying(true)
         if isLoaded {
             renderer.play()
@@ -291,8 +294,9 @@ final class PlaybackController {
         case .recovered:
             isStalled = false
             positionChanges += 1
-        case .refused:
-            restPosition = elapsed
+        case .refused(_, let position):
+            restPosition = position ?? elapsed
+            isStalled = false
             isLoaded = false
             plan = []
             setPlaying(false)
@@ -465,6 +469,8 @@ final class PlaybackController {
         guard queue.current != nil else { return }
         pauseReason = reason // also while paused: Pause during a call means it stays paused
         if isPlaying {
+            restPosition = elapsed // the renderer may have no answer later
+            isStalled = false
             setPlaying(false)
             renderer.pause()
             positionChanges += 1
@@ -526,6 +532,7 @@ final class PlaybackController {
         if repeatMode != queue.repeatMode { repeatMode = queue.repeatMode }
         if isShuffled != queue.isShuffled { isShuffled = queue.isShuffled }
         upcomingCount = queue.upNext.count
+        if canGoNext != queue.canSkip { canGoNext = queue.canSkip }
         showRows()
         findRows()
     }

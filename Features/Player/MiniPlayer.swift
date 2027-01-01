@@ -9,7 +9,7 @@ struct MiniPlayer: View {
     var body: some View {
         let player = model.player
         MiniPlayerBar(title: player.current?.title ?? "", artist: player.current?.artist ?? "", artworkKey: player.current?.artworkKey,
-                      isPlaying: player.isPlaying, isLoading: player.isStalled, canGoNext: !player.upcoming.isEmpty,
+                      isPlaying: player.isPlaying, isLoading: player.isStalled, canGoNext: player.canGoNext,
                       onOpen: open, onPlayPause: { player.toggle() }, onNext: { player.next() })
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(AccessibilityID.miniPlayer)
@@ -30,6 +30,7 @@ struct LiveScrubber: View {
                 player.seek(to: $0)
             }
         }
+        .id(song.id) // a finger that is still down must not seek the next song
         .accessibilityIdentifier(peaks == nil ? AccessibilityID.playerLine : AccessibilityID.playerWaveform)
         .task(id: song.id) {
             peaks = nil

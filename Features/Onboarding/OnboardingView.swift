@@ -73,8 +73,8 @@ struct OnboardingView: View {
         switch step {
         case .choose: break
         case .read: page = .reading
-        case .ask(.folder): isPickingFolder = true
-        case .ask(.files): isPickingFiles = true
+        case .ask(.folder): show($isPickingFolder)
+        case .ask(.files): show($isPickingFiles)
         case .ask(.musicApp):
             Task {
                 isAsking = true
@@ -84,6 +84,17 @@ struct OnboardingView: View {
                 // With a message on screen, the next picker could not open.
                 go(answer == .failed ? run.stop() : run.finished(.musicApp, added: answer == .added))
             }
+        }
+    }
+
+    /// The last question or picker may still be closing, and iOS drops what is asked meanwhile.
+    private func show(_ picker: Binding<Bool>) {
+        picker.wrappedValue = false
+        isAsking = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            isAsking = false
+            picker.wrappedValue = true
         }
     }
 

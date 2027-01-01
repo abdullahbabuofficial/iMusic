@@ -74,6 +74,9 @@ public struct PlayQueue: Equatable, Codable, Sendable {
 
     // MARK: Moving through the queue
 
+    /// Whether Next has somewhere to go. With Repeat, the last song leads back to the first.
+    public var canSkip: Bool { current != nil && (!upNext.isEmpty || (repeatMode != .off && !context.isEmpty)) }
+
     /// Moves to the next song and returns it.
     /// Returns `nil` when playback should stop. The last song then stays current.
     @discardableResult

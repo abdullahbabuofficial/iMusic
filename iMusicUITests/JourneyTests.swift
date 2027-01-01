@@ -70,6 +70,16 @@ final class JourneyTests: AppTestCase {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Evening'")).firstMatch.tap()
         XCTAssertTrue(row("aac", in: app).waitForExistence(timeout: 20))
         keepScreenshot("playlist")
+
+        // Out of the playlist, and still in the library.
+        let song = row("aac", in: app), remove = app.buttons["Remove"].firstMatch
+        song.swipeLeft()
+        if !remove.waitForExistence(timeout: 10) { song.swipeLeft() } // a slow Mac can miss the first swipe
+        remove.tap()
+        XCTAssertTrue(app.staticTexts["No songs yet"].waitForExistence(timeout: 15))
+        XCTAssertFalse(element(AccessibilityID.undoButton, in: app).exists, "nothing was removed from the library")
+        goBack(to: playlists, in: app)
+        openSongs(in: app)
     }
 
     @MainActor func testSmartPlaylistFillsItself() {

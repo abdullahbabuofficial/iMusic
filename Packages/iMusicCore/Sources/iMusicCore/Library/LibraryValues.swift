@@ -84,7 +84,8 @@ public struct MediaSong: Hashable, Sendable {
         self.duration = duration
     }
 
-    var signature: [String] {
+    /// What stays the same when the Music app gives a song a new ID.
+    public var signature: [String] {
         [title, artist, album].map(TextKey.match) + [String(Int(duration.rounded()))]
     }
 }

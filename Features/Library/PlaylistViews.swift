@@ -57,12 +57,16 @@ struct PlaylistActions: View {
         Button("Add to Up Next", systemImage: "text.append") { withSongs { model.addToEnd($0) } }
         Divider()
         Button(playlist.isPinned ? "Unpin" : "Pin to Top", systemImage: playlist.isPinned ? "pin.slash" : "pin") {
-            Task { try? await model.store.setPinned(!playlist.isPinned, playlist: playlist.id) }
+            Task { await model.attempt("This couldn’t be saved. Try again.") { try await $0.setPinned(!playlist.isPinned, playlist: playlist.id) } }
         }
         if playlist.isSmart { Button("Edit Rules", systemImage: "slider.horizontal.3") { model.sheet = .editRules(playlist.id) } }
         if let rename { Button("Rename", systemImage: "pencil", action: rename) }
         Button("Duplicate", systemImage: "plus.square.on.square") {
-            Task { _ = try? await model.store.duplicatePlaylist(playlist.id, named: String(localized: "\(playlist.name) copy")) }
+            Task {
+                await model.attempt("The playlist couldn’t be copied. Try again.") {
+                    _ = try await $0.duplicatePlaylist(playlist.id, named: String(localized: "\(playlist.name) copy"))
+                }
+            }
         }
         Divider()
         Button("Delete Playlist", systemImage: "trash", role: .destructive) { model.deletePlaylist(playlist) }
@@ -106,18 +110,18 @@ struct PlaylistView: View {
                         detail: songs.isEmpty ? "" : "\(CountText.songs(songs.count)) · \(CountText.length(detail.playlist.duration))",
                         artworkKeys: detail.playlist.coverKeys, songs: songs)
             ForEach(detail.items) { item in
-                LibrarySongRow(song: item.song) { model.play(songs, from: item.song) }
+                // Out of this playlist only. A smart playlist fills itself, so there is nothing to take out.
+                LibrarySongRow(song: item.song, removal: canEdit ? .playlist { remove([item.id]) } : .none) { model.play(songs, from: item.song) }
                     .deleteDisabled(!canEdit)
                     .moveDisabled(!canEdit)
             }
             .onDelete { places in
-                let items = places.map { detail.items[$0].id }
-                Task { try? await model.store.removeItems(items, fromPlaylist: id) }
+                remove(places.map { detail.items[$0].id })
             }
             .onMove { places, target in
                 let items = places.map { detail.items[$0].id }
                 let before = target < detail.items.count ? detail.items[target].id : nil
-                Task { try? await model.store.moveItems(items, before: before, inPlaylist: id) }
+                Task { await model.attempt("The song couldn’t be moved. Try again.") { try await $0.moveItems(items, before: before, inPlaylist: id) } }
             }
             if songs.isEmpty {
                 EmptyState(title: "No songs yet", message: "Use “Add to Playlist” in the menu of any song or album.", systemImage: "music.note.list")
@@ -142,7 +146,11 @@ struct PlaylistView: View {
     private func save() {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        Task { try? await model.store.renamePlaylist(id, to: name) }
+        Task { await model.attempt("The playlist couldn’t be renamed. Try again.") { try await $0.renamePlaylist(id, to: name) } }
+    }
+
+    private func remove(_ items: [PlaylistItem.ID]) {
+        Task { await model.attempt("The song couldn’t be taken out. Try again.") { try await $0.removeItems(items, fromPlaylist: id) } }
     }
 }
 
@@ -185,7 +193,6 @@ struct NewPlaylistView: View {
                 model.sheet = nil // also when this screen was opened from Add to Playlist
                 if songs.isEmpty { model.open(.playlist(id)) } else { model.show(.init(title: "Added to \(trimmed)")) }
             } catch {
-                model.sheet = nil
                 model.notice = "The playlist couldn’t be saved. Try again."
             }
         }
@@ -225,7 +232,6 @@ struct AddToPlaylistView: View {
     private func add(to playlist: PlaylistRow) {
         Task {
             guard let result = try? await model.store.addSongs(songs, toPlaylist: playlist.id) else {
-                dismiss()
                 model.notice = "The songs couldn’t be added. Try again."
                 return
             }

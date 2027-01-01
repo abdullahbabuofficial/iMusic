@@ -12,8 +12,6 @@ struct NowPlayingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.artworkLoader) private var loader
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
-    @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlOn
 
     var body: some View {
         GeometryReader { space in
@@ -60,13 +58,6 @@ struct NowPlayingView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AccessibilityID.player)
         .accessibilityAction(.escape, close)
-        .task(id: model.player.message) {
-            // A skipped song is old news after a while. The other messages stay until they are closed.
-            guard case .skipped = model.player.message,
-                  !ToastBar.staysOpen(voiceOver: isVoiceOverOn, switchControl: isSwitchControlOn) else { return }
-            try? await Task.sleep(for: .seconds(8))
-            if !Task.isCancelled { model.player.dismissMessage() }
-        }
         .task(id: model.player.current?.artworkKey) {
             light = if let key = model.player.current?.artworkKey { await loader.mainColor(key) } else { nil }
         }
@@ -146,7 +137,7 @@ struct NowPlayingView: View {
             }
             if let song { LiveScrubber(song: song, caption: caption(song)) }
             PlayerControls(isPlaying: player.isPlaying, isLoading: player.isStalled, isShuffled: player.isShuffled, repeatMode: player.repeatMode,
-                           canGoNext: !player.upcoming.isEmpty, size: panel == nil ? .large : .compact,
+                           canGoNext: player.canGoNext, size: panel == nil ? .large : .compact,
                            onPlayPause: { player.toggle() }, onBack: { player.previous() }, onNext: { player.next() },
                            onShuffle: { player.setShuffled(!player.isShuffled) }, onRepeat: { player.setRepeatMode(player.repeatMode.following) })
             HStack {

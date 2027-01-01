@@ -53,13 +53,14 @@ final class NowPlayingBridge {
     }
 
     private let player: PlaybackController
-    private let artworkFile: @Sendable (String) -> URL
+    /// The picture for a key: a file, or from the Music app.
+    private let artworkData: @Sendable (String) async -> Data?
     private var artwork: (key: String, picture: MPMediaItemArtwork)?
     private var loading: (key: String, task: Task<Void, Never>)?
 
-    init(player: PlaybackController, artworkFile: @escaping @Sendable (String) -> URL) {
+    init(player: PlaybackController, artworkData: @escaping @Sendable (String) async -> Data?) {
         self.player = player
-        self.artworkFile = artworkFile
+        self.artworkData = artworkData
     }
 
     /// Call it once, at launch.
@@ -117,17 +118,16 @@ final class NowPlayingBridge {
     private func loadArtwork(_ key: String) {
         guard loading?.key != key else { return }
         loading?.task.cancel()
-        let file = artworkFile(key)
-        loading = (key, Task { [weak self] in
-            let image = await Self.readImage(file)
+        loading = (key, Task { [weak self, artworkData] in
+            let image = await Self.readImage(key, artworkData)
             guard !Task.isCancelled, let self, let image else { return }
             artwork = (key, Self.makeArtwork(image))
             show(Snapshot(player))
         })
     }
 
-    @concurrent private nonisolated static func readImage(_ file: URL) async -> UIImage? {
-        UIImage(contentsOfFile: file.path)
+    @concurrent private nonisolated static func readImage(_ key: String, _ data: @Sendable (String) async -> Data?) async -> UIImage? {
+        await data(key).flatMap { UIImage(data: $0) }
     }
 
     /// iOS calls the block on a thread of its own. Made outside the main actor, or Swift 6 would stop the app there.

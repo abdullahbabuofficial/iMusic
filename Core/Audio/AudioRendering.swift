@@ -45,13 +45,14 @@ enum RenderEvent: Equatable, Sendable {
     /// Sound stopped because reading is too slow, and came back.
     case stalled(LoadID)
     case recovered(LoadID)
-    /// iOS did not let sound start, for example during a call. The renderer is paused.
-    case refused(LoadID)
+    /// iOS did not let sound start, for example during a call. The renderer is empty now, and `at` is
+    /// where the song was, when that is known. It names the song that is heard, not the one being prepared.
+    case refused(LoadID, at: Double? = nil)
 
     var load: LoadID {
         switch self {
         case .started(let id), .finished(let id), .failed(let id, _), .stalled(let id), .recovered(let id),
-             .refused(let id): id
+             .refused(let id, _): id
         }
     }
 }

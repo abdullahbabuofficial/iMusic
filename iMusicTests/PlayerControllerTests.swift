@@ -336,6 +336,54 @@ struct PlayerControllerTests {
         #expect(lab.player.isPlaying && lab.player.message == nil)
     }
 
+    @Test("A pause, then Play during a call: the place in the song is kept")
+    func refusedAfterPause() async throws {
+        let lab = PlayerLab()
+        try await lab.play()
+        lab.time.advance(8)
+        lab.player.pause()
+        lab.player.toggle()
+        let load = try lab.load
+        lab.renderer.clock.clear() // as the real renderer does
+        lab.player.handle(.refused(load))
+        #expect(lab.player.elapsed == 8)
+        lab.player.toggle()
+        #expect(lab.renderer.now.starts.last?.at == 8)
+    }
+
+    @Test("Refused in the middle of a song: the renderer says where it was")
+    func refusedWhilePlaying() async throws {
+        let lab = PlayerLab()
+        try await lab.play()
+        lab.time.advance(8)
+        let load = try lab.load
+        lab.renderer.clock.clear()
+        lab.player.handle(.refused(load, at: 8))
+        #expect(!lab.player.isPlaying && lab.player.elapsed == 8)
+    }
+
+    @Test("Pausing a slow song takes the loading ring away")
+    func stalledThenPaused() async throws {
+        let lab = PlayerLab()
+        try await lab.play()
+        lab.player.handle(.stalled(try lab.load))
+        lab.player.pause()
+        #expect(!lab.player.isStalled)
+        lab.player.toggle()
+        #expect(!lab.player.isStalled && lab.player.isPlaying)
+    }
+
+    @Test("Next works on the last song when Repeat All is on")
+    func nextAtEnd() async throws {
+        let lab = PlayerLab(songs: 2)
+        try await lab.play(at: 1)
+        #expect(!lab.player.canGoNext)
+        lab.player.setRepeatMode(.all)
+        #expect(lab.player.canGoNext && lab.player.upcoming.isEmpty)
+        lab.player.next()
+        #expect(lab.track == lab.songs[0])
+    }
+
     @Test("A slow file stops the time on the Lock Screen until sound is back")
     func stalled() async throws {
         let lab = PlayerLab()

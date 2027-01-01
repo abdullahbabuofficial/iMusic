@@ -17,6 +17,7 @@ struct SmartRulesView: View {
     @State private var limit: Int?
     @State private var found: Int?
     @State private var isReady = false
+    @State private var hasFailed = false
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
@@ -55,19 +56,28 @@ struct SmartRulesView: View {
                 }
             }
         }
+        .disabled(!isReady)
+        .overlay {
+            if hasFailed {
+                ErrorState(title: "These rules can’t be read right now", message: "The playlist stays as it is.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.bgPrimary)
+            }
+        }
         .navigationTitle(playlist == nil ? "New Smart Playlist" : "Edit Rules")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save", action: save)
-                    .disabled(lines.isEmpty || (playlist == nil && trimmed.isEmpty))
+                    .disabled(!isReady || lines.isEmpty || (playlist == nil && trimmed.isEmpty))
                     .accessibilityIdentifier(AccessibilityID.newPlaylistSave)
             }
         }
         .task {
             guard !isReady else { return }
-            if let playlist, let saved = try? await model.store.playlist(playlist)?.rules {
+            if let playlist {
+                // Rules that can't be read must not be replaced by an empty form.
+                guard let saved = try? await model.store.playlist(playlist)?.rules else { return hasFailed = true }
                 lines = saved.conditions.map { Line(condition: $0) }
                 match = saved.match
                 order = saved.order
@@ -116,7 +126,6 @@ struct SmartRulesView: View {
                     model.open(.playlist(id))
                 }
             } catch {
-                dismiss()
                 model.notice = "The playlist couldn’t be saved. Try again."
             }
         }

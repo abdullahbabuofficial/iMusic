@@ -55,7 +55,10 @@ final class AppContainer {
                                        catalog: PlaybackCatalog(container: library, levels: analysisStore))
         player = PlaybackController(renderer: EngineRenderer(activateSession: AudioSessionController.activate),
                                     files: playback, library: playback, saved: QueueStore(folder: playerFolder))
-        nowPlaying = NowPlayingBridge(player: player) { artwork.url(for: $0) }
+        nowPlaying = NowPlayingBridge(player: player) { [musicApp] key in
+            if let id = MusicAppKey.persistentID(in: key) { return await musicApp.artwork(for: id, side: 600) }
+            return try? Data(contentsOf: artwork.url(for: key))
+        }
         session.start()
         player.follow(session: session.events)
         nowPlaying.start()

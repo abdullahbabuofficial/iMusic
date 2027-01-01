@@ -179,7 +179,11 @@ struct PlayerEngineTests {
         let song = try load("short.wav")
         renderer.start([song], at: 0, playing: true)
         for await event in renderer.events {
-            #expect(event == .refused(song.id))
+            guard case .refused(song.id, let position) = event else {
+                Issue.record("\(event)")
+                return
+            }
+            #expect((position ?? 0) == 0)
             break
         }
         #expect(renderer.clock.position() == nil)

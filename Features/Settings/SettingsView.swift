@@ -98,7 +98,7 @@ struct RemovedSongsView: View {
                         Text(CountText.artist(song.artist)).typeStyle(.footnote).foregroundStyle(Color.labelSecondary)
                     }
                     Spacer()
-                    Button("Restore") { Task { try? await model.store.restore([song.id]) } }
+                    Button("Restore") { Task { await model.attempt("The song couldn’t be restored. Try again.") { try await $0.restore([song.id]) } } }
                         .buttonStyle(.bordered)
                         .accessibilityLabel("Restore \(song.title)")
                 }

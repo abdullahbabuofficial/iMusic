@@ -3,12 +3,19 @@ import SwiftUI
 
 /// A song of the library in a list: tap to play, swipe to queue or remove, and a menu with everything else.
 struct LibrarySongRow: View {
+    /// What the swipe to the left does. The menu can always remove from the library.
+    enum Removal {
+        case library, none
+        case playlist(() -> Void)
+    }
+
     let song: TrackRow
+    var removal = Removal.library
     let play: () -> Void
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        SongRow(SongRowContent(song, playback: model.playback(of: song.id)), play: play) { SongActions(song: song) }
+        SongRow(SongRowContent(song, playback: model.playback(of: song.id)), play: play) { SongActions(song: song, removeFromPlaylist: removeFromPlaylist) }
             .accessibilityIdentifier(AccessibilityID.songRow(song.fileName))
             .libraryListRow()
             .swipeActions(edge: .leading) {
@@ -16,9 +23,15 @@ struct LibrarySongRow: View {
                     .tint(.accentFill)
             }
             .swipeActions(edge: .trailing) {
-                Button("Remove", systemImage: "trash", role: .destructive) { model.remove(song) }
+                switch removal {
+                case .library: Button("Remove", systemImage: "trash", role: .destructive) { model.remove(song) }
+                case .playlist(let remove): Button("Remove", systemImage: "minus.circle", role: .destructive, action: remove)
+                case .none: EmptyView()
+                }
             }
     }
+
+    private var removeFromPlaylist: (() -> Void)? { if case .playlist(let remove) = removal { remove } else { nil } }
 }
 
 /// Songs that play one after the other.
@@ -52,6 +65,7 @@ struct ListHeader: View {
 struct SongActions: View {
     let song: TrackRow
     var inPlayer = false
+    var removeFromPlaylist: (() -> Void)?
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -70,6 +84,7 @@ struct SongActions: View {
         Button("Edit Tags", systemImage: "pencil") { model.sheet = .editTags(song.id) }
         if !inPlayer {
             Divider()
+            if let removeFromPlaylist { Button("Remove from Playlist", systemImage: "minus.circle", action: removeFromPlaylist) }
             Button("Remove from Library", systemImage: "trash", role: .destructive) { model.remove(song) }
         }
     }

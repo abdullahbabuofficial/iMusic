@@ -64,6 +64,7 @@ struct SongInfoView: View {
 struct EditTagsView: View {
     let id: UUID
     @State private var file: TrackTags?
+    @State private var hasFailed = false
     @State private var title = ""
     @State private var artist = ""
     @State private var album = ""
@@ -92,6 +93,12 @@ struct EditTagsView: View {
             Section { Button("Use the Tags of the File", role: .destructive) { save(nil) } }
         }
         .disabled(file == nil)
+        .overlay {
+            if hasFailed {
+                ErrorState(title: "These tags can’t be read right now", message: "Nothing was changed.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.bgPrimary)
+            }
+        }
         .navigationTitle("Edit Tags")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -99,7 +106,8 @@ struct EditTagsView: View {
             ToolbarItem(placement: .confirmationAction) { Button("Save") { save(edits) }.disabled(file == nil) }
         }
         .task {
-            guard file == nil, let tags = try? await model.store.details(of: id)?.tags else { return }
+            guard file == nil else { return }
+            guard let tags = try? await model.store.details(of: id)?.tags else { return hasFailed = true }
             let now = tags.effective
             title = now.title
             artist = now.artist
