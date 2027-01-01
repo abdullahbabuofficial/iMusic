@@ -15,6 +15,6 @@ enum Route: Hashable {
 
 /// A sheet over the tabs or over the player.
 enum AppSheet: Hashable, Identifiable {
-    case info(UUID), editTags(UUID), addToPlaylist([UUID]), newPlaylist([UUID])
+    case info(UUID), editTags(UUID), addToPlaylist([UUID]), newPlaylist([UUID]), newSmartPlaylist, editRules(UUID)
     var id: Self { self }
 }
