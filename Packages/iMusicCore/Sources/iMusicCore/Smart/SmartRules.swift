@@ -5,7 +5,7 @@ public struct SmartRules: Equatable, Codable, Sendable {
     public enum Condition: Equatable, Codable, Sendable {
         case losslessOrBetter
         case hiRes
-        case codec(AudioCodec)
+        case codec(TrackCodec)
         case genre(String)
         case artist(String)
         case longerThan(seconds: Double)
