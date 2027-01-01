@@ -40,7 +40,7 @@ jobs:
       core: ${{ steps.plan.outputs.core }}
       app: ${{ steps.plan.outputs.app }}
       suite: ${{ steps.plan.outputs.suite }}
-      devices: ${{ steps.plan.outputs.devices }}
+      ipad: ${{ steps.plan.outputs.ipad }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,9 +88,7 @@ jobs:
               ;;
           esac
 
-          devices='{"device":"iPhone","match":"^iPhone 17$"}'
-          if [[ "$ipad" == true ]]; then devices+=',{"device":"iPad","match":"^iPad \\(A16\\)$"}'; fi
-          { echo "devices=[$devices]"; echo "core=$core"; echo "app=$app"; echo "suite=$suite"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "ipad=$ipad"; echo "core=$core"; echo "app=$app"; echo "suite=$suite"; } | tee -a "$GITHUB_OUTPUT"
 
   core:
     name: iMusicCore on Linux
@@ -113,7 +111,7 @@ jobs:
         run: swift test --parallel
 
   app:
-    name: App on ${{ matrix.device }}
+    name: App on iPhone and iPad
     needs: [changes, core]
     # Runs when core passed or had nothing to do. Never after a failure.
     if: >-
@@ -121,16 +119,11 @@ jobs:
       && needs.changes.result == 'success'
       && needs.changes.outputs.app == 'true'
       && (needs.core.result == 'success' || needs.core.result == 'skipped')
-    runs-on: xcode-27
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false # one run shows both results
-      matrix:
-        include: ${{ fromJSON(needs.changes.outputs.devices) }}
+    runs-on: xcode-27 # few Macs are free at a time, so one job tests both devices
+    timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
       SUITE: ${{ needs.changes.outputs.suite }}
-      DEVICE: ${{ matrix.device }}
       XCODEGEN_VERSION: 2.49.1
       XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
       NSUnbufferedIO: "YES"
@@ -161,24 +154,25 @@ jobs:
         if: env.SUITE == 'ios26'
         run: xcodebuild -downloadPlatform iOS -buildVersion 26.5
 
-      - name: Pick the simulator and start it
+      - name: Pick simulators and start the iPhone
         id: sim
-        env:
-          MATCH: ${{ matrix.match }}
         run: |
           set -euo pipefail
           if [[ "$SUITE" == ios26 ]]; then major=26; else major=27; fi
-          udid=$(xcrun simctl list devices available --json | jq -r --arg major "$major" --arg re "$MATCH" '
-            [ .devices | to_entries[] # newest runtime of this major version, first device whose name matches
-              | (.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)")?) as $v
-              | select($v != null and $v.a == $major)
-              | .value[] | select(.name | test($re))
-              | {minor: ($v.b | tonumber), udid} ]
-            | sort_by(-.minor) | .[0].udid // empty')
-          [[ -n "$udid" ]] || { echo "::error::No matching simulator"; xcrun simctl list devices available; exit 1; }
-          echo "udid=$udid" | tee -a "$GITHUB_OUTPUT"
+          pick() { # newest runtime of this major version, first device whose name matches
+            xcrun simctl list devices available --json | jq -r --arg major "$major" --arg re "$1" '
+              [ .devices | to_entries[]
+                | (.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)")?) as $v
+                | select($v != null and $v.a == $major)
+                | .value[] | select(.name | test($re))
+                | {minor: ($v.b | tonumber), udid} ]
+              | sort_by(-.minor) | .[0].udid // empty'
+          }
+          iphone=$(pick '^iPhone 17$'); ipad=$(pick '^iPad \(A16\)$')
+          [[ -n "$iphone" && -n "$ipad" ]] || { echo "::error::No matching simulator"; xcrun simctl list devices available; exit 1; }
+          { echo "iphone=$iphone"; echo "ipad=$ipad"; } | tee -a "$GITHUB_OUTPUT"
           # The first start takes minutes. It goes on while the app builds.
-          xcrun simctl boot "$udid"
+          xcrun simctl boot "$iphone"
 
       - name: Build once
         run: |
@@ -195,55 +189,85 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO \
             | xcbeautify --renderer github-actions
 
-      - name: Wait for the simulator
-        timeout-minutes: 12
-        run: xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
-
-      - name: Test
-        timeout-minutes: 25
+      - name: Test on iPhone
+        id: iphone
+        timeout-minutes: 30
         env:
-          UDID: ${{ steps.sim.outputs.udid }}
+          UDID: ${{ steps.sim.outputs.iphone }}
         run: |
           set -euo pipefail
-          # The unit tests run on the iPhone only: they do not depend on the screen.
+          xcrun simctl bootstatus "$UDID" -b
           only=(-only-testing:iMusicUITests)
           if [[ "$SUITE" != full ]]; then only=(-only-testing:iMusicUITests/SmokeTests); fi
-          if [[ "$DEVICE" == iPhone ]]; then only+=(-only-testing:iMusicTests); fi
+          # The unit tests run here only: they do not depend on the screen.
+          only+=(-only-testing:iMusicTests)
           xcodebuild test-without-building \
             -project iMusic.xcodeproj -scheme iMusic \
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath build/DerivedData \
-            -resultBundlePath build/Tests.xcresult \
+            -resultBundlePath build/iPhone.xcresult \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
             "${only[@]}" 2>&1 \
-            | tee build/tests.log | xcbeautify --renderer github-actions
+            | tee build/iPhone.log | xcbeautify --renderer github-actions
+
+      - name: Test on iPad
+        id: ipad
+        timeout-minutes: 30
+        # Runs even when the iPhone tests failed, so one run shows both results.
+        if: ${{ !cancelled() && needs.changes.outputs.ipad == 'true' && steps.iphone.outcome != 'skipped' }}
+        env:
+          UDID: ${{ steps.sim.outputs.ipad }}
+        run: |
+          set -euo pipefail
+          xcrun simctl shutdown "${{ steps.sim.outputs.iphone }}" || true
+          xcrun simctl bootstatus "$UDID" -b
+          only=(-only-testing:iMusicUITests)
+          if [[ "$SUITE" != full ]]; then only=(-only-testing:iMusicUITests/SmokeTests); fi
+          xcodebuild test-without-building \
+            -project iMusic.xcodeproj -scheme iMusic \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/iPad.xcresult \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
+            "${only[@]}" 2>&1 \
+            | tee build/iPad.log | xcbeautify --renderer github-actions
 
       - name: Show why tests failed
         if: failure()
         run: |
-          xcrun xcresulttool get test-results summary --path build/Tests.xcresult \
-            | jq -r '.testFailures[]? | "FAILED \(.targetName) \(.testName): \(.failureText)"' || true
-          grep -E '✘|recorded an issue|: error:' build/tests.log | sort -u | head -60 || true
+          for device in iPhone iPad; do
+            [[ -d "build/$device.xcresult" ]] || continue
+            xcrun xcresulttool get test-results summary --path "build/$device.xcresult" \
+              | jq -r --arg d "$device" '.testFailures[]? | "FAILED \($d) \(.targetName) \(.testName): \(.failureText)"' || true
+            grep -E '✘|recorded an issue|: error:' "build/$device.log" | sort -u | head -60 || true
+          done
 
       - name: Refuse an empty test run
         run: |
           set -euo pipefail
-          n=$(xcrun xcresulttool get test-results summary --path build/Tests.xcresult | jq '.passedTests')
-          echo "$DEVICE: $n passed"
-          (( n > 0 )) || { echo "::error::No test passed. Check the -only-testing names."; exit 1; }
+          for device in iPhone iPad; do
+            [[ -d "build/$device.xcresult" ]] || continue
+            n=$(xcrun xcresulttool get test-results summary --path "build/$device.xcresult" | jq '.passedTests')
+            echo "$device: $n passed"
+            (( n > 0 )) || { echo "::error::No test passed on $device. Check the -only-testing names."; exit 1; }
+          done
+          [[ -d build/iPhone.xcresult ]]
 
       - name: Export screenshots
         if: ${{ !cancelled() }}
         run: |
-          [[ -d build/Tests.xcresult ]] || exit 0
-          xcrun xcresulttool export attachments --path build/Tests.xcresult --output-path build/screenshots || true
+          for device in iPhone iPad; do
+            [[ -d "build/$device.xcresult" ]] || continue
+            xcrun xcresulttool export attachments --path "build/$device.xcresult" --output-path "build/screenshots/$device" || true
+          done
 
       - name: Upload screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: screens-${{ matrix.device }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: screens-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/screenshots/
           if-no-files-found: ignore
           retention-days: 5
