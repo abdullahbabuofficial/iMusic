@@ -35,7 +35,8 @@ struct SongsView: View {
         case .favorites: filter.isFavorite = true
         case .onThisPhone: filter.isAvailable = true
         }
-        return SongQuery(order: order, filter: filter)
+        // A format lists every copy, as the Formats screen counts them: also the MP3 of a song that is there as FLAC.
+        return SongQuery(order: order, filter: filter, mergesDuplicates: fixed.codec == nil)
     }
 
     var body: some View {

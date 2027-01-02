@@ -17,7 +17,7 @@ final class JourneyTests: AppTestCase {
         XCTAssertEqual(title.label, "Compressed")
         keepScreenshot("player")
 
-        app.buttons["Next song"].firstMatch.tap()
+        app.buttons[AccessibilityID.playerNext].firstMatch.tap()
         XCTAssertTrue(title.wait(for: \.label, toEqual: "First Light", timeout: 10), "now \(title.label)")
 
         element(AccessibilityID.playerQueue, in: app).tap()
@@ -28,7 +28,9 @@ final class JourneyTests: AppTestCase {
         keepScreenshot("lyrics")
         element(AccessibilityID.playerLyrics, in: app).tap() // closes the panel
         // The test songs last 12 seconds. A paused one stays, so there is time to measure it.
-        element(AccessibilityID.player, in: app).buttons["Pause"].firstMatch.tap()
+        let playPause = app.buttons[AccessibilityID.playerPlayPause].firstMatch
+        XCTAssertEqual(playPause.label, "Pause", "it is playing")
+        playPause.tap()
         XCTAssertTrue(element(AccessibilityID.playerWaveform, in: app).waitForExistence(timeout: 90), "the song was never measured")
         keepScreenshot("player with waveform")
 

@@ -23,6 +23,8 @@ enum AccessibilityID {
     static let playerLine = "player.line"
     static let playerWaveform = "player.waveform"
     static let playerClose = "player.close"
+    static let playerPlayPause = "player.playPause"
+    static let playerNext = "player.next"
     static let playerQueue = "player.queue"
     static let playerLyrics = "player.lyrics"
     static let playerMessageClose = "player.message.close"

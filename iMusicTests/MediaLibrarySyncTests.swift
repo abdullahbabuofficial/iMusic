@@ -234,7 +234,8 @@ struct MediaLibrarySyncTests {
         library.set([MediaLibrarySong(91, "A"), MediaLibrarySong(2, "B")])
         _ = try await sync.sync()
         #expect(try await rows().count == 2)
-        #expect(try await row("Mine").id == id && row("Mine").musicAppID == 91)
+        let song = try await row("Mine")
+        #expect(song.id == id && song.musicAppID == 91)
     }
 
     @Test("Many syncs at once all end")

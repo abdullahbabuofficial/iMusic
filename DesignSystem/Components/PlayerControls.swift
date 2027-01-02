@@ -41,6 +41,7 @@ struct PlayerControls: View {
             skip("forward.fill", action: onNext)
                 .disabled(!canGoNext)
                 .accessibilityLabel("Next song")
+                .accessibilityIdentifier(AccessibilityID.playerNext)
                 .largeContent("Next song", "forward.fill")
             Spacer(minLength: 0)
             mode(repeatMode == .one ? "repeat.1" : "repeat", isOn: repeatMode != .off, action: onRepeat)
@@ -65,6 +66,7 @@ struct PlayerControls: View {
         }
         .buttonStyle(.pressable)
         .accessibilityLabel(isPlaying ? Text("Pause") : Text("Play"))
+        .accessibilityIdentifier(AccessibilityID.playerPlayPause)
         .accessibilityValue(isLoading ? Text("Loading") : Text(verbatim: ""))
         .accessibilityAddTraits(.startsMediaSession)
         .largeContent(isPlaying ? "Pause" : "Play", isPlaying ? "pause.fill" : "play.fill")
