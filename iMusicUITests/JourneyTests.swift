@@ -57,7 +57,7 @@ final class JourneyTests: AppTestCase {
         openSongs(in: app)
         row("aac", in: app).press(forDuration: 1.2)
         app.buttons["Add to Playlist…"].firstMatch.tap()
-        app.buttons["New Playlist"].firstMatch.tap()
+        app.buttons[AccessibilityID.newPlaylist].firstMatch.tap()
         let name = app.textFields[AccessibilityID.newPlaylistName]
         XCTAssertTrue(name.waitForExistence(timeout: 20))
         name.tap()

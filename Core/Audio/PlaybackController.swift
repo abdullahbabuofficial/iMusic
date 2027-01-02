@@ -424,7 +424,8 @@ final class PlaybackController {
     private func countPlay() {
         // A song counts when it ends by itself and at least half of it was really heard.
         let heard = heardBefore + max(0, duration - heardFrom)
-        guard let id = queue.current?.trackID, heard >= duration / 2 else { return }
+        // Right after a launch the length can still be unknown. Then only a song heard from its start counts.
+        guard let id = queue.current?.trackID, duration > 0 ? heard >= duration / 2 : heardFrom == 0 else { return }
         let library = library
         Task { await library.countPlay(of: id) }
     }

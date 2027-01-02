@@ -29,6 +29,7 @@ enum AccessibilityID {
     static let playerLyrics = "player.lyrics"
     static let playerMessageClose = "player.message.close"
     static let playerFavorite = "player.favorite"
+    static let newPlaylist = "playlist.new"
     static let newPlaylistName = "playlist.name"
     static let removeFromPlaylist = "playlist.removeSong"
     static let newPlaylistSave = "playlist.save"

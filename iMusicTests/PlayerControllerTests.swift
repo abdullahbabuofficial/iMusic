@@ -413,7 +413,17 @@ struct PlayerControllerTests {
         lab.player.handle(.started(try lab.load))
         lab.finishSong()
         try await lab.settle()
-        #expect(await lab.library.plays.isEmpty)
+        #expect(await lab.library.plays.isEmpty, "the length is not loaded yet")
+
+        // And once the length is known.
+        let later = PlayerLab(songs: 2, saved: session, tracks: first.songs)
+        await later.player.restore()
+        try await later.until { later.player.duration == 100 }
+        later.player.toggle()
+        later.player.handle(.started(try later.load))
+        later.finishSong()
+        try await later.settle()
+        #expect(await later.library.plays.isEmpty)
     }
 
     @Test("Next works on the last song when Repeat All is on")

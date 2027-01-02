@@ -216,6 +216,7 @@ struct AddToPlaylistView: View {
                 NavigationLink { NewPlaylistView(songs: songs) } label: {
                     Label("New Playlist", systemImage: "plus").typeStyle(.bodyMedium).foregroundStyle(Color.accentDefault).frame(minHeight: 52)
                 }
+                .accessibilityIdentifier(AccessibilityID.newPlaylist)
                 .libraryListRow()
                 ForEach(playlists) { playlist in
                     Button { add(to: playlist) } label: { PlaylistLine(playlist: playlist).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
