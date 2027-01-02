@@ -336,6 +336,33 @@ struct PlayerControllerTests {
         #expect(lab.player.isPlaying && lab.player.message == nil)
     }
 
+    @Test("A song dropped in the list lands where the person saw it")
+    func moveInList() async throws {
+        let lab = PlayerLab(songs: 5)
+        try await lab.play()
+        func order() -> [UUID] { lab.player.upcoming.map(\.trackID) }
+        let s = lab.songs
+        var shown = lab.player.upcoming.map(\.id)
+        lab.player.move([0], to: 2, in: shown)
+        #expect(order() == [s[2], s[1], s[3], s[4]])
+        shown = lab.player.upcoming.map(\.id)
+        lab.player.move([3], to: 0, in: shown)
+        #expect(order() == [s[4], s[2], s[1], s[3]])
+        // Only the first two are on screen: below them is the third place, not the end.
+        shown = lab.player.upcoming.prefix(2).map(\.id)
+        lab.player.move([0], to: 2, in: shown)
+        #expect(order() == [s[2], s[4], s[1], s[3]])
+        // The first song starts to play during the drag to the top.
+        shown = lab.player.upcoming.map(\.id)
+        lab.finishSong()
+        lab.player.move([3], to: 0, in: shown)
+        #expect(lab.track == s[2] && order() == [s[3], s[4], s[1]])
+        // At the end of the whole queue.
+        shown = lab.player.upcoming.map(\.id)
+        lab.player.move([0], to: 3, in: shown)
+        #expect(order() == [s[4], s[1], s[3]])
+    }
+
     @Test("A pause, then Play during a call: the place in the song is kept")
     func refusedAfterPause() async throws {
         let lab = PlayerLab()

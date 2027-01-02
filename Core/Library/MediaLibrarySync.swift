@@ -90,7 +90,7 @@ actor MediaLibrarySync {
         let missing = diff.missing.filter { rows[$0]?.availability != .sourceMissing }
         let added = diff.added.compactMap { now[$0.persistentID] }
 
-        try await store.apply(added.map { TrackPatch(musicApp: $0, trackID: nil) }, to: source.id)
+        try await store.add(added, present: now.keys, to: source.id)
         try await store.update(updates, in: source.id)
         for (availability, ids) in moved { try await store.setAvailability(availability, for: ids) }
         try await store.setAvailability(.sourceMissing, for: missing)

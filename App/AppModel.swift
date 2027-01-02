@@ -33,6 +33,8 @@ final class AppModel {
     private(set) var toast: Toast?
     private(set) var scan: ScanPhase?
     private(set) var isAddingFiles = false
+    /// Songs whose removal is not finished.
+    @ObservationIgnored private var leaving: Set<UUID> = []
     @ObservationIgnored private var toastTimer: Task<Void, Never>?
 
     init(app: AppContainer) { self.app = app }
@@ -94,9 +96,15 @@ final class AppModel {
             try await work(store)
             return true
         } catch {
-            notice = problem
+            await say(problem)
             return false
         }
+    }
+
+    /// A picker, sheet or question may still be closing, and iOS drops an alert that is asked for meanwhile.
+    private func say(_ problem: LocalizedStringResource) async {
+        try? await Task.sleep(for: .milliseconds(600))
+        notice = problem
     }
 
     func setFavorite(_ isFavorite: Bool, _ song: UUID) {
@@ -107,15 +115,23 @@ final class AppModel {
 
     /// The song leaves the library at once and can be brought back with Undo. Its file is never touched.
     func remove(_ song: TrackRow) {
+        guard leaving.insert(song.id).inserted else { return } // a second tap before the row is gone
         Task {
             await finishToast()
             guard (try? await store.requestRemoval(of: song.id)) != nil else {
+                leaving.remove(song.id)
                 notice = "The song couldn’t be removed. Try again."
                 return
             }
             show(Toast(title: "Removed \(song.title)", systemImage: "trash",
-                       undo: { [weak self] in await self?.attempt("The song couldn’t be brought back. Try Removed Songs in Settings.") { try await $0.undoRemoval(of: song.id) } },
-                       finish: { [store] in try? await store.finishRemovals(of: [song.id]) }))
+                       undo: { [weak self] in
+                           self?.leaving.remove(song.id)
+                           await self?.attempt("The song couldn’t be brought back. Try Removed Songs in Settings.") { try await $0.undoRemoval(of: song.id) }
+                       },
+                       finish: { [weak self, store] in
+                           try? await store.finishRemovals(of: [song.id])
+                           self?.leaving.remove(song.id)
+                       }))
         }
     }
 
@@ -162,7 +178,10 @@ final class AppModel {
     // MARK: Adding music
 
     func addFiles(_ result: Result<[URL], any Error>) {
-        guard case .success(let files) = result else { return notice = "The files couldn’t be opened. Try again." }
+        guard case .success(let files) = result else {
+            Task { await say("The files couldn’t be opened. Try again.") }
+            return
+        }
         guard !files.isEmpty else { return }
         isAddingFiles = true
         Task {
@@ -172,18 +191,21 @@ final class AppModel {
                 if report.copied == files.count {
                     show(Toast(title: files.count == 1 ? "Song added" : "\(report.copied) songs added"))
                 } else {
-                    notice = "\(report.copied) added. \(report.alreadyHere) already in your library. \(report.unsupported + report.failed) can’t be played."
+                    await say("\(report.copied) added. \(report.alreadyHere) already in your library. \(report.unsupported + report.failed) can’t be played.")
                 }
             } catch SourceProblem.storageFull {
-                notice = "There is not enough space on this iPhone."
+                await say("There is not enough space on this iPhone.")
             } catch {
-                notice = "The files couldn’t be added. Try again."
+                await say("The files couldn’t be added. Try again.")
             }
         }
     }
 
     func linkFolder(_ result: Result<URL, any Error>) {
-        guard case .success(let folder) = result else { return notice = "iMusic can’t open this folder. Try linking it again." }
+        guard case .success(let folder) = result else {
+            Task { await say("iMusic can’t open this folder. Try linking it again.") }
+            return
+        }
         Task { await link(folder) }
     }
 
@@ -196,9 +218,9 @@ final class AppModel {
             Task { await rescan(source) }
             return true
         } catch SourceProblem.alreadyLinked {
-            notice = "This folder is inside one you already linked, or around it."
+            await say("This folder is inside one you already linked, or around it.")
         } catch {
-            notice = "iMusic can’t open this folder. Try linking it again."
+            await say("iMusic can’t open this folder. Try linking it again.")
         }
         return false
     }

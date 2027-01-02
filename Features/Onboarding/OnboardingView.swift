@@ -99,7 +99,11 @@ struct OnboardingView: View {
     }
 
     private func link(_ result: Result<[URL], any Error>) async {
-        guard case .success(let folders) = result, let folder = folders.first else { return go(run.finished(.folder, added: false)) }
+        guard case .success(let folders) = result else {
+            model.linkFolder(.failure(SourceProblem.accessDenied)) // says so
+            return go(run.stop())
+        }
+        guard let folder = folders.first else { return go(run.finished(.folder, added: false)) }
         isAsking = true
         let isLinked = await model.link(folder)
         isAsking = false

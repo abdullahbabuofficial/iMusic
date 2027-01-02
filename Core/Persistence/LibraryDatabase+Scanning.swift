@@ -37,18 +37,13 @@ extension LibraryDatabase {
             let keys = patches.map(\.locationKey)
             var paths = FetchDescriptor<IgnoredFile>(predicate: #Predicate { keys.contains($0.locationKey) })
             paths.propertiesToFetch = [\.locationKey]
-            var ignored = Set(try context.fetch(paths).map(\.locationKey))
+            let ignored = Set(try context.fetch(paths).map(\.locationKey))
             // A removed song stays away after a rename. Importing it again is a choice, so that brings it back.
             var removedFiles: Set<String> = []
             if source.kindRaw == SourceKind.linkedFolder.rawValue {
                 var files = FetchDescriptor<IgnoredFile>(predicate: #Predicate { $0.sourceID == sourceID })
                 files.propertiesToFetch = [\.fingerprint]
                 removedFiles = Set(try context.fetch(files).compactMap(\.fingerprint))
-            }
-            // The Music app gives a song a new ID now and then. A removed one stays away under its new ID too.
-            if source.kindRaw == SourceKind.mediaLibrary.rawValue {
-                let new = patches.filter { $0.existingID == nil && !ignored.contains($0.locationKey) && catalog.songID(at: $0.locationKey) == nil }
-                ignored.formUnion(try Self.renumberRemoved(new, in: sourceID, context))
             }
             // One fetch for the whole batch. The catalog knows which files are already in the library.
             let wanted = patches.compactMap { $0.existingID ?? catalog.songID(at: $0.locationKey) }
@@ -79,31 +74,34 @@ extension LibraryDatabase {
         }
     }
 
-    /// Gives removed Music app songs the location of the new song with the same title, artist, album and
-    /// length. Returns those locations.
-    private static func renumberRemoved(_ patches: [TrackPatch], in sourceID: UUID, _ context: ModelContext) throws -> Set<String> {
-        guard !patches.isEmpty else { return [] }
-        let files = try context.fetch(FetchDescriptor<IgnoredFile>(predicate: #Predicate { $0.sourceID == sourceID }))
-        guard !files.isEmpty else { return [] }
+    /// The Music app gives a song a new ID now and then. A removed song must stay away under its new ID too,
+    /// so its record moves to the new song with the same title, artist, album and length.
+    /// - Parameter present: every location that is in the Music app now. A removed song that is still there
+    ///   keeps its record: a second copy of it is another song.
+    func renumberRemoved(_ patches: [TrackPatch], present: Set<String>, in sourceID: UUID) throws {
+        let hasRemoved = try read { try $0.fetchCount(FetchDescriptor<IgnoredFile>(predicate: #Predicate { $0.sourceID == sourceID })) > 0 }
+        guard hasRemoved else { return }
         func signature(_ tags: TrackTags, _ duration: Double) -> [String] {
             MediaSong(persistentID: 0, title: tags.title, artist: tags.artist, album: tags.album, duration: duration).signature
         }
-        let decoder = JSONDecoder(), encoder = JSONEncoder()
-        var removed: [[String]: (file: IgnoredFile, copy: RemovedTrack)] = [:]
-        for file in files {
-            guard let copy = try? decoder.decode(RemovedTrack.self, from: file.trackData),
-                  let tags = try? decoder.decode(TrackTags.self, from: copy.fileTagsData) else { continue }
-            removed[signature(tags, copy.duration)] = (file, copy)
+        try write { context, _ in
+            let files = try context.fetch(FetchDescriptor<IgnoredFile>(predicate: #Predicate { $0.sourceID == sourceID }))
+            let known = Set(files.map(\.locationKey)), decoder = JSONDecoder(), encoder = JSONEncoder()
+            var gone: [[String]: [(file: IgnoredFile, copy: RemovedTrack)]] = [:]
+            for file in files where !present.contains(file.locationKey) {
+                guard let copy = try? decoder.decode(RemovedTrack.self, from: file.trackData),
+                      let tags = try? decoder.decode(TrackTags.self, from: copy.fileTagsData) else { continue }
+                gone[signature(tags, copy.duration), default: []].append((file, copy))
+            }
+            guard !gone.isEmpty else { return }
+            for patch in patches where !known.contains(patch.locationKey) {
+                guard var (file, copy) = gone[signature(patch.tags, patch.duration)]?.popLast() else { continue }
+                copy.locationKey = patch.locationKey
+                copy.artworkKey = patch.artworkKey
+                file.trackData = try encoder.encode(copy)
+                file.locationKey = patch.locationKey
+            }
         }
-        var locations: Set<String> = []
-        for patch in patches {
-            guard var (file, copy) = removed.removeValue(forKey: signature(patch.tags, patch.duration)) else { continue }
-            copy.locationKey = patch.locationKey
-            file.trackData = try encoder.encode(copy)
-            file.locationKey = patch.locationKey
-            locations.insert(patch.locationKey)
-        }
-        return locations
     }
 
     /// Returns the new effective tags, or nil when the tags did not change.

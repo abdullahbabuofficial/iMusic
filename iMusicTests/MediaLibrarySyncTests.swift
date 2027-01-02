@@ -171,6 +171,7 @@ struct MediaLibrarySyncTests {
         _ = try await sync.connect()
         let id = try await row("A").id
         try await store.setFavorite(true, for: id)
+        try await store.setEdits(TagEdits(title: "Mine"), for: id)
         try await store.requestRemoval(of: id)
         try await store.finishRemovals(of: [id])
         library.set([MediaLibrarySong(91, "A"), MediaLibrarySong(2, "B")])
@@ -179,9 +180,36 @@ struct MediaLibrarySyncTests {
         #expect(try await rows().map(\.title) == ["B"])
         try await store.restore([id])
         _ = try await sync.sync()
-        let song = try await row("A")
+        let song = try await row("Mine")
         #expect(song.id == id && song.isFavorite && song.musicAppID == 91 && song.availability == .ready)
         #expect(try await rows().count == 2)
+    }
+
+    @Test("A second copy of a removed song is another song, and it is added")
+    func removedAndBoughtAgain() async throws {
+        let library = FakeMediaLibrary(songs: [MediaLibrarySong(1, "A")]), sync = sync(library)
+        _ = try await sync.connect()
+        let id = try await row("A").id
+        try await store.requestRemoval(of: id)
+        try await store.finishRemovals(of: [id])
+        library.set([MediaLibrarySong(1, "A"), MediaLibrarySong(2, "A")])
+        for _ in 0..<3 {
+            _ = try await sync.sync()
+            #expect(try await rows().map(\.musicAppID) == [2])
+        }
+    }
+
+    @Test("Two removed songs that look the same both stay away with new IDs")
+    func removedTwins() async throws {
+        let library = FakeMediaLibrary(songs: [MediaLibrarySong(1, "A"), MediaLibrarySong(2, "A"), MediaLibrarySong(3, "B")]), sync = sync(library)
+        _ = try await sync.connect()
+        let twins = try await store.musicAppSongs().filter { $0.persistentID != 3 }.map(\.row.id)
+        #expect(twins.count == 2)
+        try await store.requestRemoval(of: twins)
+        try await store.finishRemovals(of: twins)
+        library.set([MediaLibrarySong(91, "A"), MediaLibrarySong(92, "A"), MediaLibrarySong(3, "B")])
+        _ = try await sync.sync()
+        #expect(try await rows().map(\.title) == ["B"])
     }
 
     @Test("Finishing one removal leaves another one waiting for Undo")

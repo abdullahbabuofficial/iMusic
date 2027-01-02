@@ -35,6 +35,15 @@ extension LibraryStore {
         }
     }
 
+    /// Adds songs that are not in the library. Those the user removed stay away, also with a new ID.
+    /// - Parameter present: every song that is in the Music app now.
+    func add(_ songs: [MediaLibrarySong], present: some Sequence<UInt64>, to sourceID: UUID) async throws {
+        guard !songs.isEmpty else { return }
+        let patches = songs.map { TrackPatch(musicApp: $0, trackID: nil) }
+        try await database.renumberRemoved(patches, present: Set(present.map(LocationKey.media)), in: sourceID)
+        try await apply(patches, to: sourceID)
+    }
+
     /// Updates songs that are already in the library. The store keeps the old tags of a song that cannot
     /// be played, so these are written as playable first, and then get their real state.
     func update(_ songs: [(trackID: UUID, song: MediaLibrarySong)], in sourceID: UUID) async throws {

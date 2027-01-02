@@ -219,6 +219,21 @@ final class PlaybackController {
         queueChanged()
     }
 
+    /// For a list that shows `shown` while songs go on ending: the drop keeps its meaning when the list
+    /// changed during the drag, or shows only the start of a long queue.
+    func move(_ places: IndexSet, to target: Int, in shown: [QueueItem.ID]) {
+        let moved = places.map { shown[$0] }, waiting = queue.upNext.map(\.id)
+        func stays(_ id: QueueItem.ID) -> Bool { !moved.contains(id) }
+        let isWaiting = Set(waiting)
+        let before = shown.dropFirst(target).first { stays($0) && isWaiting.contains($0) } ?? {
+            // Below the last song that is shown: in front of the first one that is not.
+            let visible = Set(shown)
+            let next = waiting.lastIndex(where: visible.contains).map { waiting[($0 + 1)...] } ?? []
+            return next.first(where: stays)
+        }()
+        move(moved.filter(isWaiting.contains), before: before)
+    }
+
     func remove(_ ids: Set<QueueItem.ID>) { removed(currentChanged: queue.remove(ids)) }
 
     /// Plays a song further down the list.

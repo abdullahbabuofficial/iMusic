@@ -148,12 +148,13 @@ private struct Messages: ViewModifier {
                                    onRetry: { Task { await model.rescanAll() } })
                         .accessibilityIdentifier(AccessibilityID.scanProgress)
                 }
-                if let message = model.player.message {
+                // Under the player it would be covered, and VoiceOver would still say it.
+                if !model.isPlayerOpen, let message = model.player.message {
                     ToastBar(title: "\(message.text)", systemImage: "exclamationmark.circle", actionTitle: "Close",
                              action: { model.player.dismissMessage() }, actionIdentifier: AccessibilityID.playerMessageClose)
                         .id(message.text)
                 }
-                ToastOverlay()
+                if !model.isPlayerOpen { ToastOverlay() }
             }
             .padding(.horizontal, Spacing.s20)
             .padding(.bottom, Spacing.s8)

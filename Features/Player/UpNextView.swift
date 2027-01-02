@@ -36,7 +36,7 @@ struct UpNextView: View {
                         }
                     }
                     // A song can end during the drag, so the songs are named, not their places.
-                    .onMove { places, target in player.move(places.map { songs[$0].id }, before: target < songs.count ? songs[target].id : nil) }
+                    .onMove { places, target in player.move(places, to: target, in: songs.map(\.id)) }
                     .onDelete { places in player.remove(Set(places.map { songs[$0].id })) }
                 }
                 .listStyle(.plain)
