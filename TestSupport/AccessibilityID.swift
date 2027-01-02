@@ -29,13 +29,20 @@ enum AccessibilityID {
     static let playerLyrics = "player.lyrics"
     static let playerMessageClose = "player.message.close"
     static let playerFavorite = "player.favorite"
+    static let addToPlaylist = "playlist.add"
     static let newPlaylist = "playlist.new"
+    static let newSmartPlaylist = "playlist.newSmart"
+    static let addRule = "rules.add"
+    static let removeSong = "song.remove"
+    static let settings = "settings.open"
     static let newPlaylistName = "playlist.name"
     static let removeFromPlaylist = "playlist.removeSong"
     static let newPlaylistSave = "playlist.save"
 
     /// `fileName` has no ending: a01.flac gives "song.row.a01".
     static func songRow(_ fileName: String) -> String { "song.row.\(fileName)" }
+    /// A kind of smart playlist rule, such as "rules.kind.hiRes".
+    static func ruleKind(_ name: String) -> String { "rules.kind.\(name)" }
     /// A line of the Library screen, such as "library.songs".
     static func library(_ name: String) -> String { "library.\(name)" }
 }
