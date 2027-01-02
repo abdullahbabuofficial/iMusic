@@ -146,8 +146,8 @@ struct FilterChips<ID: Hashable>: View {
             .padding(.horizontal, Spacing.s16)
             // The same for the height: room for a finger around the text, and the capsule is drawn inside it.
             // So the button grows with every text size, not only when the text is taller than a minimum.
-            .padding(.vertical, 14)
-            .background { Capsule().fill(isSelected ? Color.labelPrimary : Color.fillSecondary).padding(.vertical, 7) }
+            .padding(.vertical, 15)
+            .background { Capsule().fill(isSelected ? Color.labelPrimary : Color.fillSecondary).padding(.vertical, 8) }
             .contentShape(.rect)
         }
         .buttonStyle(.pressable)
