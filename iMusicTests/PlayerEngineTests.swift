@@ -242,6 +242,8 @@ struct PlayerLibraryTests {
         try await save(-20, for: second, "join-b.flac", isOld: true)
         #expect(try await playback.song(for: second).matchGain == 1, "the file was replaced after it was measured")
         try await save(-20, for: second, "join-b.flac")
+        #expect(try await playback.song(for: second).matchGain == 1, "the album already plays, so its level must not jump")
+        _ = try await playback.song(for: try await id("a01")) // something else plays in between
         let expected = VolumeMatch.factor(decibels: -5)
         #expect(abs(try await playback.song(for: first).matchGain - expected) < 0.001)
         #expect(abs(try await playback.song(for: second).matchGain - expected) < 0.001)

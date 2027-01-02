@@ -12,12 +12,14 @@ struct LibraryView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        LiveContent<Contents, _, _>(isEmpty: { $0.totals.songs == 0 }) { store in
+        LiveContent<Contents, _, _>(isEmpty: { $0.totals.songs == 0 && $0.totals.playlists == 0 }) { store in
             Contents(totals: try await store.totals(), folders: try await store.sources().count { $0.kind != .mediaLibrary },
                      recent: Array(try await store.albums(sort: .recentlyAdded).prefix(8)))
         } content: { contents in
             List {
                 let totals = contents.totals
+                // Playlists without a song are still the person's own, so the way to them stays.
+                if totals.songs == 0 { NoMusic().listRowSeparator(.hidden).libraryListRow() }
                 line("Playlists", "music.note.list", totals.playlists, .playlists, "playlists")
                 line("Favorites", "heart", totals.favorites, .favorites, "favorites")
                 line("Artists", "music.microphone", totals.artists, .artists, "artists")

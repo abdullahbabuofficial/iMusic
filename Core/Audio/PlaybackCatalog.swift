@@ -18,6 +18,16 @@ struct PlaybackRecord: Sendable {
 actor PlaybackCatalog {
     private let container: ModelContainer
     private let levels: AnalysisStore
+    /// The album whose songs were asked for last. Its gain stays the same until a song from elsewhere comes,
+    /// because measuring can finish in the middle of it, and the level must not jump between two songs.
+    private var current: AlbumGain?
+
+    private struct AlbumGain {
+        var album: UUID
+        /// With another file the gain is not safe any more: it could make the new one clip.
+        var files: [UUID: FileStamp?]
+        var decibels: Double
+    }
 
     init(container: ModelContainer, levels: AnalysisStore) {
         self.container = container
@@ -64,9 +74,19 @@ actor PlaybackCatalog {
         }
         let key = track.locationKey, availability = track.availability, song = (id: id, file: Self.stamp(track))
         // One gain for a whole album, so the level never jumps at a join.
-        let decibels = album.count > 1
-            ? VolumeMatch.albumGain(for: await levels.levels(for: album))
-            : VolumeMatch.gain(for: await levels.levels(for: [song]).first ?? nil)
+        let decibels: Double
+        if let place, album.count > 1 {
+            let files = Dictionary(album.map { ($0.id, $0.file) }) { first, _ in first }
+            if let current, current.album == place.album, current.files == files {
+                decibels = current.decibels
+            } else {
+                decibels = VolumeMatch.albumGain(for: await levels.levels(for: album))
+                current = AlbumGain(album: place.album, files: files, decibels: decibels)
+            }
+        } else {
+            decibels = VolumeMatch.gain(for: await levels.levels(for: [song]).first ?? nil)
+            current = nil
+        }
         return PlaybackRecord(locationKey: key, source: source, availability: availability,
                               place: place, gain: VolumeMatch.factor(decibels: decibels))
     }
