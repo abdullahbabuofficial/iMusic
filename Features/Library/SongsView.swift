@@ -82,6 +82,14 @@ struct SongsView: View {
         } empty: {
             EmptyView()
         }
+        // Outside the list: when the songs can't be read, this is the only way back.
+        .toolbar {
+            if isSelecting {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { isSelecting = false }.accessibilityIdentifier(AccessibilityID.selectDone)
+                }
+            }
+        }
         .navigationTitle(isSelecting ? Text(selection.isEmpty ? "Select Songs" : "\(selection.count) selected") : title)
         .toolbarTitleDisplayMode(isSelecting ? .inline : .automatic)
         .navigationBarBackButtonHidden(isSelecting)
@@ -116,9 +124,6 @@ struct SongsView: View {
             Button(selection.hasAll(of: shown) ? "Deselect All" : "Select All") { selection.toggleAll(of: shown) }
                 .disabled(songs.isEmpty)
                 .accessibilityIdentifier(AccessibilityID.selectAll)
-        }
-        ToolbarItem(placement: .confirmationAction) {
-            Button("Done") { isSelecting = false }.accessibilityIdentifier(AccessibilityID.selectDone)
         }
     }
 

@@ -185,6 +185,18 @@ struct LibraryDataTests {
 
     // MARK: Removed songs
 
+    @Test("More songs than one batch leave together, and one Undo brings all of them back")
+    func removingMany() async throws {
+        let lab = try await DataLab()
+        try await lab.scan((0..<620).map { lab.patch("\($0).flac", "Song \($0)") })
+        let all = try await lab.store.songs(SongQuery()).map(\.id)
+        #expect(all.count == 620)
+        try await lab.store.requestRemoval(of: Array(all.dropLast(5)))
+        #expect(try await lab.store.songs(SongQuery()).map(\.id) == all.suffix(5))
+        try await lab.store.undoRemoval(of: Array(all.dropLast(5)))
+        #expect(try await lab.store.songs(SongQuery()).map(\.id) == all)
+    }
+
     @Test("Restore brings back favorite, plays, edits and lyrics, and the next scan changes nothing")
     func restoring() async throws {
         let lab = try await DataLab()

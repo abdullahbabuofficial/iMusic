@@ -40,7 +40,17 @@ actor LibraryDatabase {
     }
 
     /// Changes songs one by one. Does not load the catalog when nothing needs it yet.
-    func change(_ ids: [UUID], _ work: (Track) -> Void) throws {
+    /// - Parameter together: all songs are saved in one step, or none. For what the person undoes as one thing.
+    func change(_ ids: [UUID], together: Bool = false, _ work: (Track) -> Void) throws {
+        if together {
+            return try read { context in
+                var changed: [Track] = []
+                for batch in ids.batches(of: 500) { changed += try Self.tracks(batch, in: context) }
+                changed.forEach(work)
+                try context.save()
+                for track in changed { catalog?.set(track.catalogSong) }
+            }
+        }
         for batch in ids.batches(of: 500) {
             try read { context in
                 let tracks = try Self.tracks(batch, in: context)

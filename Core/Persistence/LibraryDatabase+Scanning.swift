@@ -151,9 +151,9 @@ extension LibraryDatabase {
     // MARK: Removing and restoring
 
     /// Hides songs. `finishRemovals` completes it after the time for Undo.
-    func requestRemoval(of ids: [UUID], at date: Date) throws { try change(ids) { $0.removalRequestedAt = date } }
+    func requestRemoval(of ids: [UUID], at date: Date) throws { try change(ids, together: true) { $0.removalRequestedAt = date } }
 
-    func undoRemoval(of ids: [UUID]) throws { try change(ids) { $0.removalRequestedAt = nil } }
+    func undoRemoval(of ids: [UUID]) throws { try change(ids, together: true) { $0.removalRequestedAt = nil } }
 
     /// Completes removals asked for before `date`. Also called at launch, so a removal
     /// survives a crash. The music file itself is never touched here.
