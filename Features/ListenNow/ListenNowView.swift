@@ -59,7 +59,10 @@ struct ListenNowView: View {
             NoMusic()
         }
         .navigationTitle("Listen Now")
-        .toolbar { Button("Settings", systemImage: "gearshape") { model.open(.settings) } }
+        .toolbar {
+            Button("Settings", systemImage: "gearshape") { model.open(.settings) }
+                .accessibilityIdentifier(AccessibilityID.settings)
+        }
     }
 
     private func header(_ title: LocalizedStringResource, open route: Route) -> some View {

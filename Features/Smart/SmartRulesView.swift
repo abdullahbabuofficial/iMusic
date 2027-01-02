@@ -105,6 +105,7 @@ struct SmartRulesView: View {
         Menu {
             ForEach(Array(SmartRules.Condition.examples.enumerated()), id: \.offset) { _, example in
                 Button(example.title) { lines.append(Line(condition: example)) }
+                    .accessibilityIdentifier(AccessibilityID.ruleKind(String("\(example)".prefix { $0 != "(" })))
             }
         } label: {
             // The whole row opens the menu, not only the words.
@@ -112,6 +113,7 @@ struct SmartRulesView: View {
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                 .contentShape(.rect)
         }
+        .accessibilityIdentifier(AccessibilityID.addRule)
         .settingsListRow()
     }
 

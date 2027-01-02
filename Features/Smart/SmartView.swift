@@ -71,7 +71,10 @@ struct SmartView: View {
             NoMusic()
         }
         .navigationTitle("Smart")
-        .toolbar { Button("New Smart Playlist", systemImage: "plus") { model.sheet = .newSmartPlaylist } }
+        .toolbar {
+            Button("New Smart Playlist", systemImage: "plus") { model.sheet = .newSmartPlaylist }
+                .accessibilityIdentifier(AccessibilityID.newSmartPlaylist)
+        }
     }
 }
 

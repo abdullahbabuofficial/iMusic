@@ -24,8 +24,10 @@ struct LibrarySongRow: View {
             }
             .swipeActions(edge: .trailing) {
                 switch removal {
-                case .library: Button("Remove", systemImage: "trash", role: .destructive) { model.remove(song) }
-                case .playlist(let remove): 
+                case .library:
+                    Button("Remove", systemImage: "trash", role: .destructive) { model.remove(song) }
+                        .accessibilityIdentifier(AccessibilityID.removeSong)
+                case .playlist(let remove):
                     Button("Remove", systemImage: "minus.circle", role: .destructive, action: remove)
                         .accessibilityIdentifier(AccessibilityID.removeFromPlaylist)
                 case .none: EmptyView()
@@ -76,6 +78,7 @@ struct SongActions: View {
             Button("Add to Up Next", systemImage: "text.append") { model.addToEnd([song.id]) }
         }
         Button("Add to Playlist…", systemImage: "music.note.list") { model.sheet = .addToPlaylist([song.id]) }
+            .accessibilityIdentifier(AccessibilityID.addToPlaylist)
         Button(song.isFavorite ? "Remove from Favorites" : "Favorite", systemImage: song.isFavorite ? "heart.slash" : "heart") {
             model.setFavorite(!song.isFavorite, song.id)
         }

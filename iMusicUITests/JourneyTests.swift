@@ -56,7 +56,7 @@ final class JourneyTests: AppTestCase {
         let app = launch()
         openSongs(in: app)
         row("aac", in: app).press(forDuration: 1.2)
-        app.buttons["Add to Playlist…"].firstMatch.tap()
+        app.buttons[AccessibilityID.addToPlaylist].firstMatch.tap()
         app.buttons[AccessibilityID.newPlaylist].firstMatch.tap()
         let name = app.textFields[AccessibilityID.newPlaylistName]
         XCTAssertTrue(name.waitForExistence(timeout: 20))
@@ -88,14 +88,14 @@ final class JourneyTests: AppTestCase {
         let app = launch()
         openSongs(in: app)
         openTab("Smart", in: app)
-        app.buttons["New Smart Playlist"].firstMatch.tap()
+        app.buttons[AccessibilityID.newSmartPlaylist].firstMatch.tap()
         let name = app.textFields[AccessibilityID.newPlaylistName]
         XCTAssertTrue(name.waitForExistence(timeout: 20))
         name.tap()
         name.typeText("Best sound")
         name.typeText("\n") // closes the keyboard
-        app.buttons["Add Rule"].firstMatch.tap()
-        app.buttons["Hi-Res"].firstMatch.tap()
+        app.buttons[AccessibilityID.addRule].firstMatch.tap()
+        app.buttons[AccessibilityID.ruleKind("hiRes")].firstMatch.tap()
         keepScreenshot("rules")
         app.buttons[AccessibilityID.newPlaylistSave].tap()
         XCTAssertTrue(row("hires", in: app).waitForExistence(timeout: 20))
@@ -127,9 +127,9 @@ final class JourneyTests: AppTestCase {
         XCTAssertTrue(app.staticTexts["Smart collections"].waitForExistence(timeout: 20))
         keepScreenshot("smart")
         openTab("Listen Now", in: app)
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons[AccessibilityID.settings].waitForExistence(timeout: 20))
         keepScreenshot("listen now")
-        app.buttons["Settings"].firstMatch.tap()
+        app.buttons[AccessibilityID.settings].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Playback"].waitForExistence(timeout: 20))
         keepScreenshot("settings")
     }

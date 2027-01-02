@@ -55,7 +55,7 @@ final class SmokeTests: AppTestCase {
         let song = row("aac", in: app)
         XCTAssertTrue(song.waitForExistence(timeout: 40))
         song.swipeLeft()
-        let remove = app.buttons["Remove"].firstMatch
+        let remove = app.buttons[AccessibilityID.removeSong].firstMatch
         if !remove.waitForExistence(timeout: 10) { song.swipeLeft() } // a slow Mac can miss the first swipe
         XCTAssertTrue(remove.waitForExistence(timeout: 10))
         remove.tap()
