@@ -7,10 +7,13 @@ struct TestLaunch {
     enum Library: String { case empty, standard }
 
     let library: Library
+    /// Starts at the welcome screen. Every other test starts in the app.
+    let showsOnboarding: Bool
 
     init?(_ process: ProcessInfo = .processInfo) {
         guard process.arguments.contains("-uiTest") else { return nil }
         library = process.environment["LIBRARY"].flatMap(Library.init) ?? .standard
+        showsOnboarding = process.arguments.contains("-onboarding")
     }
 
     /// A new folder for each launch, with the test songs inside.

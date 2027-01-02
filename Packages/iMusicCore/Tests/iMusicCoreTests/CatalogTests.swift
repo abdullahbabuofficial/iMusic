@@ -268,6 +268,37 @@ struct CatalogTests {
         #expect(maker.catalog.searchVersion != version)
     }
 
+    @Test("A search shows the year, length and counts of now, without a new index")
+    func searchRowsAreCurrent() throws {
+        var maker = CatalogMaker()
+        let id = maker.add("a", artist: "Guest", album: "Blue", albumArtist: "Owner", year: 1990, duration: 100)
+        let index = CatalogSearch(maker.catalog)
+        var song = try #require(maker.catalog.songs[id])
+        song.facts.year = 2001
+        song.facts.duration = 250
+        maker.catalog.set(song)
+        #expect(index.version == maker.catalog.searchVersion, "names did not change")
+        let album = try #require(index.results(for: "blue", in: maker.catalog, now: .base).albums.first)
+        #expect(album.year == 2001 && album.duration == 250)
+        let owner = try #require(index.results(for: "owner", in: maker.catalog, now: .base).artists.first)
+        #expect(owner == maker.catalog.artistRows().first { $0.name == "Owner" })
+        maker.catalog.removeSong(id)
+        #expect(index.results(for: "blue", in: maker.catalog, now: .base).albums.isEmpty)
+    }
+
+    @Test("A genre counts the artists that it lists, and an album owner is shown as the album writes it")
+    func albumOwners() throws {
+        var maker = CatalogMaker()
+        let id = maker.add("a", artist: "Guest", album: "Blue", albumArtist: "Owner", genre: "Jazz")
+        let genre = try #require(maker.catalog.genreRows().first)
+        #expect(genre.artistCount == 2)
+        #expect(maker.catalog.genreDetail(genre.id)?.artists.count == 2)
+        var song = try #require(maker.catalog.songs[id])
+        song.facts.albumArtist = "OWNER"
+        maker.catalog.set(song)
+        #expect(maker.catalog.artistRows().map(\.name).sorted() == ["Guest", "OWNER"])
+    }
+
     @Test("Albums and artists without songs are found")
     func emptyGroups() {
         var maker = CatalogMaker()

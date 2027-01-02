@@ -74,6 +74,36 @@ extension LibraryDatabase {
         }
     }
 
+    /// The Music app gives a song a new ID now and then. A removed song must stay away under its new ID too,
+    /// so its record moves to the new song with the same title, artist, album and length.
+    /// - Parameter present: every location that is in the Music app now. A removed song that is still there
+    ///   keeps its record: a second copy of it is another song.
+    func renumberRemoved(_ patches: [TrackPatch], present: Set<String>, in sourceID: UUID) throws {
+        let hasRemoved = try read { try $0.fetchCount(FetchDescriptor<IgnoredFile>(predicate: #Predicate { $0.sourceID == sourceID })) > 0 }
+        guard hasRemoved else { return }
+        func signature(_ tags: TrackTags, _ duration: Double) -> [String] {
+            MediaSong(persistentID: 0, title: tags.title, artist: tags.artist, album: tags.album, duration: duration).signature
+        }
+        try write { context, _ in
+            let files = try context.fetch(FetchDescriptor<IgnoredFile>(predicate: #Predicate { $0.sourceID == sourceID }))
+            let known = Set(files.map(\.locationKey)), decoder = JSONDecoder(), encoder = JSONEncoder()
+            var gone: [[String]: [(file: IgnoredFile, copy: RemovedTrack)]] = [:]
+            for file in files where !present.contains(file.locationKey) {
+                guard let copy = try? decoder.decode(RemovedTrack.self, from: file.trackData),
+                      let tags = try? decoder.decode(TrackTags.self, from: copy.fileTagsData) else { continue }
+                gone[signature(tags, copy.duration), default: []].append((file, copy))
+            }
+            guard !gone.isEmpty else { return }
+            for patch in patches where !known.contains(patch.locationKey) {
+                guard var (file, copy) = gone[signature(patch.tags, patch.duration)]?.popLast() else { continue }
+                copy.locationKey = patch.locationKey
+                copy.artworkKey = patch.artworkKey
+                file.trackData = try encoder.encode(copy)
+                file.locationKey = patch.locationKey
+            }
+        }
+    }
+
     /// Returns the new effective tags, or nil when the tags did not change.
     private static func write(_ patch: TrackPatch, to track: Track, _ encoder: JSONEncoder) throws -> TrackTags? {
         track.locationKey = patch.locationKey
@@ -127,14 +157,15 @@ extension LibraryDatabase {
 
     /// Completes removals asked for before `date`. Also called at launch, so a removal
     /// survives a crash. The music file itself is never touched here.
-    func finishRemovals(before date: Date, now: Date) throws -> Set<UUID> {
+    /// - Parameter ids: only these songs. Nil is every song that was asked for before `date`.
+    func finishRemovals(_ ids: Set<UUID>? = nil, before date: Date, now: Date) throws -> Set<UUID> {
         let asked = #Predicate<Track> { if let asked = $0.removalRequestedAt { asked <= date } else { false } }
         // At most launches there is nothing to do, and then the catalog can wait.
         guard try read({ try $0.fetchCount(FetchDescriptor(predicate: asked)) }) > 0 else { return [] }
         return try write { context, catalog in
             let encoder = JSONEncoder()
             var removed: Set<UUID> = []
-            for track in try context.fetch(FetchDescriptor<Track>(predicate: asked)) {
+            for track in try context.fetch(FetchDescriptor<Track>(predicate: asked)) where ids?.contains(track.id) != false {
                 removed.insert(track.id)
                 if let copy = RemovedTrack(track) {
                     context.insert(IgnoredFile(

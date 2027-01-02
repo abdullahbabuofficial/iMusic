@@ -90,6 +90,12 @@ extension LibraryCatalog {
                             mostPlayed: Self.mostPlayed(songs, limit: 10), songIDs: ordered.map(\.id))
     }
 
+    /// Who plays the song, and whose album it is on.
+    func artists(of song: CatalogSong) -> [UUID] {
+        let owner = song.albumID.flatMap { albums[$0]?.artistID }
+        return [song.artistID, owner == song.artistID ? nil : owner].compactMap(\.self)
+    }
+
     /// Their own songs, and every song on their albums.
     private func belongs(_ song: CatalogSong, to artistID: UUID) -> Bool {
         song.artistID == artistID || song.albumID.flatMap { albums[$0]?.artistID } == artistID
@@ -99,15 +105,14 @@ extension LibraryCatalog {
     func artistRows(of songs: [CatalogSong]) -> [ArtistRow] {
         var songsOf: [UUID: [CatalogSong]] = [:]
         for song in songs {
-            if let artist = song.artistID { songsOf[artist, default: []].append(song) }
-            if let owner = song.albumID.flatMap({ albums[$0]?.artistID }), owner != song.artistID {
-                songsOf[owner, default: []].append(song)
-            }
+            for artist in artists(of: song) { songsOf[artist, default: []].append(song) }
         }
         return songsOf.compactMap { id, songs -> (key: String, row: ArtistRow)? in
             guard let artist = artists[id] else { return nil }
             let own = songs.filter { $0.albumID.flatMap { albums[$0]?.artistID } == id }
+            // Some artists only own albums. Then the name is written in the album artist.
             let spellings = songs.compactMap { $0.artistID == id ? $0.facts.artist : nil }
+                + own.map(\.facts.albumArtist).filter { !$0.isEmpty }
             let cover = songs.filter { $0.artworkKey != nil }
                 .max { ($0.facts.addedAt, $0.locationKey) < ($1.facts.addedAt, $1.locationKey) }
             return (artist.sortName, ArtistRow(
@@ -147,7 +152,7 @@ extension LibraryCatalog {
         let cover = songs.filter { $0.artworkKey != nil }.min(by: Self.byTitle)
         return GenreRow(id: id, name: Self.mostCommon(songs.map(\.facts.genre)) ?? "", songCount: songs.count,
                         albumCount: Set(songs.compactMap(\.albumID)).count,
-                        artistCount: Set(songs.compactMap(\.artistID)).count, artworkKey: cover?.artworkKey)
+                        artistCount: Set(songs.flatMap(artists(of:))).count, artworkKey: cover?.artworkKey)
     }
 
     func byGenre(_ songs: [CatalogSong]) -> [String: [CatalogSong]] {

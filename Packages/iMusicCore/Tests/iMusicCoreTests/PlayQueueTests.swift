@@ -143,6 +143,19 @@ struct PlayQueueTests {
         #expect(queue.advance(.userSkipped, using: &random)?.trackID == songs[1])
     }
 
+    @Test("Next is there exactly when it goes somewhere", arguments: RepeatMode.allCases)
+    mutating func canSkip(mode: RepeatMode) {
+        var queue = PlayQueue()
+        #expect(!queue.canSkip)
+        queue.start([UUID(), UUID()], at: 0, shuffled: false, using: &random)
+        queue.setRepeatMode(mode)
+        #expect(queue.canSkip)
+        queue.advance(.userSkipped, using: &random) // to the last song
+        #expect(queue.canSkip == (mode != .off))
+        let could = queue.canSkip
+        #expect((queue.advance(.userSkipped, using: &random) != nil) == could)
+    }
+
     @Test("Repeat All starts the list again, without songs the user added")
     mutating func repeatAll() {
         let songs = ids(2), extra = ids(1)

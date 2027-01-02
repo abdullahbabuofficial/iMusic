@@ -9,7 +9,12 @@ import SwiftData
 /// Use one store for each container.
 actor LibraryStore {
     /// How long a removed song can be brought back with Undo.
-    static let undoTime: Duration = .seconds(6)
+    static let undoTime: Duration = {
+        #if DEBUG
+        if TestLaunch() != nil { return .seconds(40) } // a test Mac needs longer than a person
+        #endif
+        return .seconds(6)
+    }()
 
     /// A play counts for On Repeat for this long. The play count of a song never expires.
     private static let playHistory: TimeInterval = 365 * 86_400
@@ -42,9 +47,11 @@ actor LibraryStore {
     // MARK: Changes
 
     /// A new stream for each caller. It ends when the caller stops listening.
-    func changes() -> AsyncStream<LibraryChange> {
+    ///
+    /// - Parameter latestOnly: for screens, which read everything again anyway. A scan sends many changes.
+    func changes(latestOnly: Bool = false) -> AsyncStream<LibraryChange> {
         let id = UUID()
-        let (stream, continuation) = AsyncStream.makeStream(of: LibraryChange.self, bufferingPolicy: .bufferingNewest(64))
+        let (stream, continuation) = AsyncStream.makeStream(of: LibraryChange.self, bufferingPolicy: .bufferingNewest(latestOnly ? 1 : 64))
         listeners[id] = continuation
         continuation.onTermination = { [weak self] _ in
             Task { await self?.stopListening(id) }
@@ -146,7 +153,14 @@ actor LibraryStore {
             _ = try await database.finishPlaylistRemovals(before: startedAt)
             try await database.deletePlays(before: now - Self.playHistory)
         }
-        let removed = try await database.finishRemovals(before: now - age, now: now)
+        try await finishRemovals(nil, before: now - age)
+    }
+
+    /// Completes the removal of these songs only. Others may still wait for Undo.
+    func finishRemovals(of ids: [UUID]) async throws { try await finishRemovals(Set(ids), before: .now) }
+
+    private func finishRemovals(_ ids: Set<UUID>?, before date: Date) async throws {
+        let removed = try await database.finishRemovals(ids, before: date, now: .now)
         guard !removed.isEmpty else { return }
         announce(.tracks(updated: [], removed: removed))
         try await refreshDuplicates() // another copy of the song may have been hidden
