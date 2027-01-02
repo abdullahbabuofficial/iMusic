@@ -18,6 +18,7 @@ struct SmartRulesView: View {
     @State private var found: Int?
     @State private var isReady = false
     @State private var hasFailed = false
+    @State private var isSaving = false
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
@@ -69,7 +70,7 @@ struct SmartRulesView: View {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save", action: save)
-                    .disabled(!isReady || lines.isEmpty || (playlist == nil && trimmed.isEmpty))
+                    .disabled(!isReady || isSaving || lines.isEmpty || (playlist == nil && trimmed.isEmpty))
                     .accessibilityIdentifier(AccessibilityID.newPlaylistSave)
             }
         }
@@ -115,7 +116,10 @@ struct SmartRulesView: View {
     }
 
     private func save() {
+        guard !isSaving else { return }
+        isSaving = true
         Task {
+            defer { isSaving = false }
             do {
                 if let playlist {
                     try await model.store.setRules(rules, playlist: playlist)

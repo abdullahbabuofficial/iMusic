@@ -29,7 +29,9 @@ struct LibraryPlayback: PlaybackLibrary, TrackURLProviding {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw record.availability == .notDownloaded ? .notDownloaded : .sourceMissing
         }
-        return PlayableSong(url: url, access: folder.lease, matchGain: record.gain, place: record.place)
+        let trim = MP3Trim.read(url)
+        return PlayableSong(url: url, access: folder.lease, matchGain: record.gain, place: record.place,
+                            trimStart: trim.start, trimEnd: trim.end)
     }
 }
 

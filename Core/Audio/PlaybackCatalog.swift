@@ -52,23 +52,29 @@ actor PlaybackCatalog {
             source = try context.fetch(FetchDescriptor<MusicSource>(predicate: #Predicate { $0.id == sourceID })).first?.info
         }
         var place: AlbumPlace?
-        var album: [UUID] = []
+        var album: [(id: UUID, file: FileStamp?)] = []
         if let albumID = track.albumID {
             place = AlbumPlace(album: albumID, disc: track.discNumber, track: track.trackNumber)
             let ready = Availability.ready.rawValue
             var songs = FetchDescriptor<Track>(predicate: #Predicate {
                 $0.albumID == albumID && $0.availabilityRaw == ready && $0.removalRequestedAt == nil
             })
-            songs.propertiesToFetch = [\.id]
-            album = try context.fetch(songs).map(\.id)
+            songs.propertiesToFetch = [\.id, \.fileSize, \.modifiedAt]
+            album = try context.fetch(songs).map { ($0.id, Self.stamp($0)) }
         }
-        let key = track.locationKey, availability = track.availability
+        let key = track.locationKey, availability = track.availability, song = (id: id, file: Self.stamp(track))
         // One gain for a whole album, so the level never jumps at a join.
         let decibels = album.count > 1
             ? VolumeMatch.albumGain(for: await levels.levels(for: album))
-            : VolumeMatch.gain(for: await levels.levels(for: [id]).first ?? nil)
+            : VolumeMatch.gain(for: await levels.levels(for: [song]).first ?? nil)
         return PlaybackRecord(locationKey: key, source: source, availability: availability,
                               place: place, gain: VolumeMatch.factor(decibels: decibels))
+    }
+
+    /// Nil for a Music app song, which has no file to compare.
+    private static func stamp(_ track: Track) -> FileStamp? {
+        guard let size = track.fileSize, let date = track.modifiedAt else { return nil }
+        return FileStamp(size: size, modifiedAt: date)
     }
 
     private static func tracks(_ ids: [UUID]) -> FetchDescriptor<Track> {

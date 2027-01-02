@@ -123,6 +123,7 @@ final class AudioFileSource: PCMSource {
 extension StereoBlock {
     /// - Parameter buffer: two channels of separate Float32 samples.
     init(_ buffer: AVAudioPCMBuffer) {
+        self.init()
         guard let channels = buffer.floatChannelData, buffer.format.channelCount == 2 else { return }
         let count = Int(buffer.frameLength)
         left = Array(UnsafeBufferPointer(start: channels[0], count: count))

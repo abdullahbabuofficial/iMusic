@@ -7,6 +7,9 @@ enum AccessibilityID {
     static let linkFolder = "import.folder"
     static let onboardingStart = "onboarding.start"
     static let onboardingContinue = "onboarding.continue"
+    static let onboardingMusicApp = "onboarding.musicApp"
+    static let onboardingFolder = "onboarding.folder"
+    static let onboardingFiles = "onboarding.files"
     static let onboardingSkip = "onboarding.skip"
     static let onboardingListen = "onboarding.listen"
     static let scanProgress = "scan.progress"
@@ -25,6 +28,7 @@ enum AccessibilityID {
     static let playerMessageClose = "player.message.close"
     static let playerFavorite = "player.favorite"
     static let newPlaylistName = "playlist.name"
+    static let removeFromPlaylist = "playlist.removeSong"
     static let newPlaylistSave = "playlist.save"
 
     /// `fileName` has no ending: a01.flac gives "song.row.a01".

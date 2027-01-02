@@ -400,6 +400,22 @@ struct PlayerControllerTests {
         #expect(!lab.player.isStalled && lab.player.isPlaying)
     }
 
+    @Test("After a restart near the end, the last seconds do not count as a play")
+    func restoredNearTheEnd() async throws {
+        let first = PlayerLab(songs: 2)
+        try await first.play()
+        first.player.seek(to: 90)
+        let session = try #require(first.saved.session)
+        let lab = PlayerLab(songs: 2, saved: session, tracks: first.songs)
+        await lab.player.restore()
+        #expect(lab.player.elapsed == 90)
+        lab.player.toggle()
+        lab.player.handle(.started(try lab.load))
+        lab.finishSong()
+        try await lab.settle()
+        #expect(await lab.library.plays.isEmpty)
+    }
+
     @Test("Next works on the last song when Repeat All is on")
     func nextAtEnd() async throws {
         let lab = PlayerLab(songs: 2)

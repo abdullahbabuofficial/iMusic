@@ -42,6 +42,26 @@ struct AnalysisQueueTests {
         await running.value
     }
 
+    @Test("Unplugging stops a library song that is half done, and not the song that plays")
+    func unplugged() async throws {
+        let conditions = FakeConditions(charging: true), queue = queue(conditions), ids = songs.ids
+        let (changes, _) = AsyncStream.makeStream(of: LibraryChange.self)
+        await analyzer.hold(true)
+        let running = Task { await queue.run(libraryChanges: changes) }
+        #expect(await eventually { await analyzer.started == [ids[0]] })
+        conditions.set(charging: false)
+        #expect(await eventually { await analyzer.cancelled == [ids[0]] })
+        await queue.setPlaying(ids[2])
+        #expect(await eventually { await analyzer.started.last == ids[2] })
+        conditions.set(charging: false)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(await analyzer.cancelled == [ids[0]])
+        await analyzer.hold(false)
+        #expect(await eventually { await measured([ids[2]]) })
+        running.cancel()
+        await running.value
+    }
+
     @Test("Low Power Mode and heat stop everything, and it goes on afterwards")
     func paused() async throws {
         let conditions = FakeConditions(allows: false, charging: true), queue = queue(conditions), ids = songs.ids

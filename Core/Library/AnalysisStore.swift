@@ -25,6 +25,9 @@ actor AnalysisStore {
     /// One for each ID, in order, for `VolumeMatch.albumGain(for:)`. Nil where a song is not measured.
     func levels(for ids: [UUID]) -> [SongLevel?] { ids.map { analysis(for: $0)?.level } }
 
+    /// The same for playing. A level of an older file could make the new one clip, so it does not count.
+    func levels(for songs: [(id: UUID, file: FileStamp?)]) -> [SongLevel?] { songs.map { analysis(for: $0.id, file: $0.file)?.level } }
+
     func save(_ analysis: TrackAnalysis, for id: UUID) throws {
         try prepare()
         try analysis.encoded().write(to: url(for: id), options: .atomic)

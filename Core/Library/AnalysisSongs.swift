@@ -3,8 +3,10 @@ import iMusicCore
 
 /// A song that can be read now. Keep `lease` until reading ends, or the folder closes.
 struct OpenSong: Sendable {
-    let url: URL
-    let lease: FolderLease
+    var url: URL
+    var lease: FolderLease
+    /// Seconds, for a Music app song. It has no file date, so its length shows that the sound was replaced.
+    var duration: Double?
 }
 
 struct AnalysisLibrary: Sendable {
@@ -22,7 +24,7 @@ protocol AnalysisSongs: Sendable {
 
 /// Finds the file, or the Music app address, behind a track ID.
 actor LibrarySongFiles: AnalysisSongs {
-    private enum Place { case file(SourceInfo, path: String), musicApp(UInt64) }
+    private enum Place { case file(SourceInfo, path: String), musicApp(UInt64, duration: Double) }
 
     private let store: LibraryStore
     private let access: FolderAccess
@@ -56,8 +58,8 @@ actor LibrarySongFiles: AnalysisSongs {
             let url = folder.url.appending(path: path, directoryHint: .notDirectory)
             guard (try? url.checkResourceIsReachable()) == true else { return nil }
             return OpenSong(url: url, lease: folder.lease)
-        case .musicApp(let persistentID)?:
-            return await musicApp.assetURL(for: persistentID).map { OpenSong(url: $0, lease: FolderLease {}) }
+        case .musicApp(let persistentID, let duration)?:
+            return await musicApp.assetURL(for: persistentID).map { OpenSong(url: $0, lease: FolderLease {}, duration: duration) }
         case nil:
             return nil
         }
@@ -72,7 +74,7 @@ actor LibrarySongFiles: AnalysisSongs {
             }
         }
         for song in rows where ready.contains(song.id) {
-            if let persistentID = song.musicAppID { result[song.id] = .musicApp(persistentID) }
+            if let persistentID = song.musicAppID { result[song.id] = .musicApp(persistentID, duration: song.duration) }
         }
         return result
     }

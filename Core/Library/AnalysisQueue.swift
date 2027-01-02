@@ -57,11 +57,17 @@ actor AnalysisQueue {
         let phone = conditions.changes()
         wake()
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { for await _ in phone { await self.wake() } }
+            group.addTask { for await _ in phone { await self.phoneChanged() } }
             group.addTask { for await change in libraryChanges { await self.libraryChanged(change) } }
         }
         worker?.cancel()
         current?.work.cancel()
+    }
+
+    /// Without a charger only the songs in use are measured, also when a long one is half done.
+    private func phoneChanged() {
+        if !conditions.allowsBackfill, let current, !wanted.contains(current.id) { current.work.cancel() }
+        wake()
     }
 
     func libraryChanged(_ change: LibraryChange) {
@@ -128,7 +134,7 @@ actor AnalysisQueue {
         }
         // The folder must stay open until the file is read.
         defer { withExtendedLifetime(song.lease) {} }
-        if await store.analysis(for: id, file: FileStamp(song.url)) != nil {
+        if let old = await store.analysis(for: id, file: FileStamp(song.url)), old.fits(song.duration) {
             measured.insert(id)
             return
         }
@@ -154,5 +160,13 @@ actor AnalysisQueue {
         } catch {
             tries[id] = Self.maximumTries // damaged, or the phone is full
         }
+    }
+}
+
+private extension TrackAnalysis {
+    /// False when the song is now clearly longer or shorter than what was measured.
+    func fits(_ duration: Double?) -> Bool {
+        guard let duration, duration > 0, sampleRate > 0 else { return true }
+        return abs(Double(decodedFrames) / sampleRate - duration) < 3
     }
 }

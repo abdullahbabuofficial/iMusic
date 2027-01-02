@@ -39,6 +39,19 @@ struct WelcomeCovers: View {
     }
 }
 
+/// The app's own sign, as on its icon.
+struct AppMark: View {
+    var body: some View {
+        Image(systemName: "waveform")
+            .font(.system(size: 30, weight: .semibold))
+            .foregroundStyle(Color.labelOnAccent)
+            .frame(width: 64, height: 64)
+            .background(LinearGradient(colors: [.accentTop, .accentBottom], startPoint: .top, endPoint: .bottom),
+                        in: .rect(cornerRadius: Radius.lg, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
 private struct CoverDrawing: View {
     enum Motif: CaseIterable { case rings, stripes, petals, sunset, rain, records, globe }
 

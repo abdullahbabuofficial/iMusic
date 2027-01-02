@@ -6,8 +6,6 @@ public struct CatalogSearch: Sendable {
     public let version: Int
     public let merging: Bool
     private let songs, albums, artists: LibrarySearch
-    private let albumRows: [UUID: AlbumRow]
-    private let artistRows: [UUID: ArtistRow]
 
     public init(_ catalog: LibraryCatalog, merging: Bool = true) {
         version = catalog.searchVersion
@@ -17,8 +15,6 @@ public struct CatalogSearch: Sendable {
         songs = LibrarySearch(shown.map(\.facts))
         self.albums = LibrarySearch(albums.map { Self.entry($0.id, $0.title, $0.artist) })
         self.artists = LibrarySearch(artists.map { Self.entry($0.id, $0.name) })
-        albumRows = Dictionary(albums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        artistRows = Dictionary(artists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// - Parameter limit: the most results in each group.
@@ -26,8 +22,18 @@ public struct CatalogSearch: Sendable {
         var result = SearchResults()
         guard !TextKey.match(query).isEmpty else { return result }
         result.songs = songs.songs(matching: query, limit: limit).compactMap { catalog.songs[$0]?.row }
-        result.albums = albums.songs(matching: query, limit: limit).compactMap { albumRows[$0] }
-        result.artists = artists.songs(matching: query, limit: limit).compactMap { artistRows[$0] }
+        // The index knows names only. A year, length or count can change without a new index, so rows are made now.
+        let albumIDs = albums.songs(matching: query, limit: limit), artistIDs = artists.songs(matching: query, limit: limit)
+        if !albumIDs.isEmpty || !artistIDs.isEmpty {
+            let shown = catalog.visible(merging: merging), wantedAlbums = Set(albumIDs), wantedArtists = Set(artistIDs)
+            let albumRows = Dictionary(catalog.albumRows(of: shown.filter { $0.albumID.map(wantedAlbums.contains) == true }).map { ($0.id, $0) },
+                                       uniquingKeysWith: { first, _ in first })
+            let artistRows = Dictionary(catalog.artistRows(of: shown.filter { song in
+                catalog.artists(of: song).contains(where: wantedArtists.contains)
+            }).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            result.albums = albumIDs.compactMap { albumRows[$0] }
+            result.artists = artistIDs.compactMap { artistRows[$0] }
+        }
 
         let names = catalog.playlists.values.filter { !$0.isRemoved }.map { Self.entry($0.id, $0.name) }
         let found = LibrarySearch(names).songs(matching: query, limit: limit)

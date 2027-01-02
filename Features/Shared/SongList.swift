@@ -25,7 +25,9 @@ struct LibrarySongRow: View {
             .swipeActions(edge: .trailing) {
                 switch removal {
                 case .library: Button("Remove", systemImage: "trash", role: .destructive) { model.remove(song) }
-                case .playlist(let remove): Button("Remove", systemImage: "minus.circle", role: .destructive, action: remove)
+                case .playlist(let remove): 
+                    Button("Remove", systemImage: "minus.circle", role: .destructive, action: remove)
+                        .accessibilityIdentifier(AccessibilityID.removeFromPlaylist)
                 case .none: EmptyView()
                 }
             }

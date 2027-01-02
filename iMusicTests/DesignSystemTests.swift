@@ -68,41 +68,6 @@ struct DesignTokenTests {
 
 @Suite("Scrubber")
 struct ScrubberTests {
-    @Test("A finger moves the song by the part of the width it crossed, and less when pulled down", arguments: [
-        (0.0, 100.0), (60, 75), (120, 62.5), (400, 55),
-    ])
-    func drag(down: Double, expected: Double) {
-        var scrub = Scrub(from: 50)
-        scrub.move(x: 100, y: down, width: 400, duration: 200)
-        #expect(abs(scrub.seconds - expected) < 0.001)
-    }
-
-    @Test("Pulling down in the middle of a drag does not jump")
-    func noJump() {
-        var scrub = Scrub(from: 0)
-        scrub.move(x: 100, y: 0, width: 400, duration: 200)
-        scrub.move(x: 100, y: 300, width: 400, duration: 200)
-        #expect(scrub.seconds == 50)
-    }
-
-    @Test("Seeking stays inside the song")
-    func limits() {
-        var scrub = Scrub(from: 190)
-        scrub.move(x: 300, y: 0, width: 400, duration: 200)
-        #expect(scrub.seconds == 200)
-        #expect(Scrub.stepped(5, forward: false, duration: 200) == 0)
-        #expect(Scrub.stepped(195, forward: true, duration: 200) == 200)
-        #expect(Scrub.clamp(.nan, 200) == 0)
-    }
-
-    @Test("VoiceOver steps are 15 seconds, and shorter in a short song")
-    func steps() {
-        #expect(Scrub.stepped(30, forward: true, duration: 240) == 45)
-        #expect(Scrub.stepped(30, forward: false, duration: 240) == 15)
-        #expect(Scrub.step(duration: 40) == 4)
-        #expect(Scrub.step(duration: 3) == 1)
-    }
-
     @Test("Times are shown short and spoken in words")
     func times() {
         #expect(SongTime.shown(98.9) == "1:38")

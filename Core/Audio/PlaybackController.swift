@@ -288,6 +288,7 @@ final class PlaybackController {
         guard queue.isEmpty, !restored.isEmpty else { return } // the person was faster
         queue = restored
         restPosition = currentChanged ? 0 : max(0, session.position)
+        heardFrom = restPosition // what came before was not heard now
         publish()
     }
 

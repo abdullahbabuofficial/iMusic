@@ -50,10 +50,13 @@ struct OnboardingView: View {
                            message: isMusicAppRefused ? "iMusic may not read the Music app. You can allow it in the Settings app, under Privacy & Security."
                                : "Songs you synced or bought, without copy protection.",
                            systemImage: "music.note.house", isWarning: isMusicAppRefused, isChosen: chosen(.musicApp))
+                    .accessibilityIdentifier(AccessibilityID.onboardingMusicApp)
                 ChoiceCard(title: "A folder", message: "Link it once. New songs in it show up on their own.",
                            systemImage: "folder", isChosen: chosen(.folder))
+                    .accessibilityIdentifier(AccessibilityID.onboardingFolder)
                 ChoiceCard(title: "Single files", message: "iMusic keeps a copy. Your files stay where they are.",
                            systemImage: "doc.badge.plus", isChosen: chosen(.files))
+                    .accessibilityIdentifier(AccessibilityID.onboardingFiles)
             }
         } buttons: {
             ActionButton(title: "Continue", isLoading: isAsking, fillsWidth: true) { go(run.start()) }
@@ -143,13 +146,7 @@ private struct WelcomePage: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: Spacing.s12) {
-            Image(systemName: "waveform")
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(Color.labelOnAccent)
-                .frame(width: 64, height: 64)
-                .background(LinearGradient(colors: [.accentTop, .accentBottom], startPoint: .top, endPoint: .bottom),
-                            in: .rect(cornerRadius: Radius.lg, style: .continuous))
-                .accessibilityHidden(true)
+            AppMark()
             Text("Your files. Full quality. Nothing uploaded.")
                 .typeStyle(.largeTitle).foregroundStyle(Color.labelPrimary).accessibilityAddTraits(.isHeader)
             Text("iMusic plays the FLAC, ALAC, WAV, AIFF, M4A and MP3 files you already own.")
@@ -172,23 +169,30 @@ private struct ReadingPage: View {
 
     let finish: () -> Void
     @State private var live = Live<Contents>()
+    @State private var attempt = 0
     @Environment(AppModel.self) private var model
 
     private var contents: Contents? { if case .ready(let value) = live.state { value } else { nil } }
 
     var body: some View {
-        let isReading = model.scan != nil || model.isAddingFiles
-        OnboardingPage(title: isReading ? "Reading your library" : "Your library is ready",
+        let isReading = model.scan != nil || model.isAddingFiles || model.isReadingMusicApp
+        OnboardingPage(title: hasFailed ? "Your library can’t be read right now" : isReading || contents == nil ? "Reading your library" : "Your library is ready",
                        message: "Tags and artwork are read on this device. You can start listening now.") {
             VStack(spacing: Spacing.s20) {
-                covers
+                if hasFailed {
+                    ActionButton(title: "Try Again", systemImage: "arrow.clockwise", kind: .neutral) { attempt += 1 }
+                } else {
+                    covers
+                }
                 if let scan = model.scan {
                     ProgressBanner(phase: scan, onRetry: { Task { await model.rescanAll() } })
                         .accessibilityIdentifier(AccessibilityID.scanProgress)
                 } else if model.isAddingFiles {
                     ProgressView("Adding your files").frame(maxWidth: .infinity)
+                } else if model.isReadingMusicApp {
+                    ProgressView("Reading the Music app").frame(maxWidth: .infinity)
                 }
-                numbers
+                if !hasFailed { numbers }
             }
         } buttons: {
             let songs = contents?.totals.songs ?? 0
@@ -197,12 +201,14 @@ private struct ReadingPage: View {
             }
             .accessibilityIdentifier(AccessibilityID.onboardingListen)
         }
-        .task {
+        .task(id: attempt) {
             await live.follow(model.store, isEmpty: { _ in false }) { store in
                 Contents(totals: try await store.totals(), albums: Array(try await store.albums(sort: .recentlyAdded).prefix(12)))
             }
         }
     }
+
+    private var hasFailed: Bool { if case .failed = live.state { true } else { false } }
 
     private var covers: some View {
         let albums = contents?.albums ?? []

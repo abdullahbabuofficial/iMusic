@@ -231,14 +231,17 @@ struct PlayerLibraryTests {
     @Test("Match Song Volume uses the measured levels: none before, and one for a whole album")
     func volume() async throws {
         let first = try await id("join-a"), second = try await id("join-b") // both on the album "Gapless"
-        func save(_ loudness: Double, for id: UUID) async throws {
-            try await levels.save(TrackAnalysis(source: nil, peaks: [1], level: SongLevel(loudness: loudness, truePeak: -1),
+        func save(_ loudness: Double, for id: UUID, _ name: String, isOld: Bool = false) async throws {
+            let file = isOld ? FileStamp(size: 1, modifiedAt: .distantPast) : FileStamp(folder.appending(path: name))
+            try await levels.save(TrackAnalysis(source: file, peaks: [1], level: SongLevel(loudness: loudness, truePeak: -1),
                                                 sampleRate: 44_100, decodedFrames: 1, trim: .none), for: id)
         }
         #expect(try await playback.song(for: first).matchGain == 1)
-        try await save(-9, for: first)
+        try await save(-9, for: first, "join-a.flac")
         #expect(try await playback.song(for: first).matchGain == 1, "the other song is not measured yet")
-        try await save(-20, for: second)
+        try await save(-20, for: second, "join-b.flac", isOld: true)
+        #expect(try await playback.song(for: second).matchGain == 1, "the file was replaced after it was measured")
+        try await save(-20, for: second, "join-b.flac")
         let expected = VolumeMatch.factor(decibels: -5)
         #expect(abs(try await playback.song(for: first).matchGain - expected) < 0.001)
         #expect(abs(try await playback.song(for: second).matchGain - expected) < 0.001)

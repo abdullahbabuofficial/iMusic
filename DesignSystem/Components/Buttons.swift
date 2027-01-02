@@ -29,7 +29,9 @@ struct ActionButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            if !isLoading { action() } // VoiceOver and a keyboard do not care about hit testing
+        } label: {
             HStack(spacing: Spacing.s8) {
                 if let systemImage {
                     Image(systemName: systemImage)

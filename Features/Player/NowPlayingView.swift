@@ -17,35 +17,25 @@ struct NowPlayingView: View {
         GeometryReader { space in
             let size = space.size
             let isWide = size.width > size.height && size.width >= 600
-            Group {
-                if isWide {
-                    HStack(spacing: Spacing.s32) {
-                        if let panel {
-                            controls(showsTitle: true).frame(maxWidth: 440)
-                            panelView(panel)
-                        } else {
-                            artwork(side: min(size.height - 40, size.width * 0.42))
-                            controls(showsTitle: true).frame(maxWidth: 480)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // One structure for both shapes. So the queue and the lyrics keep their place when an iPad window
+            // changes or a folding iPhone opens.
+            let layout = isWide ? AnyLayout(HStackLayout(spacing: Spacing.s32)) : AnyLayout(VStackLayout(spacing: Spacing.s16))
+            layout {
+                if let panel {
+                    if isWide { controls(showsTitle: true).frame(maxWidth: 440) } else { compactTitle }
+                    panelView(panel)
+                    if !isWide { controls(showsTitle: false) }
                 } else {
-                    VStack(spacing: Spacing.s16) {
-                        if let panel {
-                            compactTitle
-                            panelView(panel)
-                        } else {
-                            Spacer(minLength: 0)
-                            // The cover takes the room that the controls leave. Controls never scroll away.
-                            artwork(side: min(size.width - 48, max(96, size.height * (typeSize.isAccessibilitySize ? 0.28 : 0.44)), 520))
-                            Spacer(minLength: 0)
-                        }
-                        controls(showsTitle: panel == nil)
-                    }
-                    .frame(maxWidth: 560)
-                    .frame(maxWidth: .infinity)
+                    if !isWide { Spacer(minLength: 0) }
+                    // The cover takes the room that the controls leave. Controls never scroll away.
+                    artwork(side: isWide ? min(size.height - 40, size.width * 0.42)
+                        : min(size.width - 48, max(96, size.height * (typeSize.isAccessibilitySize ? 0.28 : 0.44)), 520))
+                    if !isWide { Spacer(minLength: 0) }
+                    controls(showsTitle: true).frame(maxWidth: isWide ? 480 : nil)
                 }
             }
+            .frame(maxWidth: isWide ? .infinity : 560, maxHeight: isWide ? .infinity : nil)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, Spacing.s24)
             .padding(.top, Spacing.s40)
             .padding(.bottom, Spacing.s8)

@@ -1,4 +1,5 @@
 import SwiftUI
+import iMusicCore
 
 /// Shows and changes the place in a song.
 ///

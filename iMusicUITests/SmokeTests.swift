@@ -20,8 +20,8 @@ final class SmokeTests: AppTestCase {
             $0.buttons[AccessibilityID.onboardingStart].tap()
             XCTAssertTrue($0.buttons[AccessibilityID.onboardingContinue].waitForExistence(timeout: 20))
         }
-        app.buttons["The Music app"].firstMatch.tap()
-        app.buttons["A folder"].firstMatch.tap()
+        app.buttons[AccessibilityID.onboardingMusicApp].tap()
+        app.buttons[AccessibilityID.onboardingFolder].tap()
         XCTAssertFalse(next.isEnabled, "nothing is chosen")
 
         app.buttons[AccessibilityID.onboardingSkip].tap()

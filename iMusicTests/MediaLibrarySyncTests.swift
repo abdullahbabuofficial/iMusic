@@ -224,6 +224,32 @@ struct MediaLibrarySyncTests {
         #expect(try await rows().map(\.id) == [b])
     }
 
+    @Test("An edited song with a new ID is recognised also without the memory file")
+    func renumberedWithoutMemory() async throws {
+        let library = FakeMediaLibrary(songs: [MediaLibrarySong(1, "A"), MediaLibrarySong(2, "B")]), sync = sync(library)
+        _ = try await sync.connect()
+        let id = try await row("A").id
+        try await store.setEdits(TagEdits(title: "Mine"), for: id)
+        try FileManager.default.removeItem(at: memory)
+        library.set([MediaLibrarySong(91, "A"), MediaLibrarySong(2, "B")])
+        _ = try await sync.sync()
+        #expect(try await rows().count == 2)
+        #expect(try await row("Mine").id == id && row("Mine").musicAppID == 91)
+    }
+
+    @Test("Many syncs at once all end")
+    func together() async throws {
+        let sync = sync(FakeMediaLibrary(songs: [MediaLibrarySong(1, "A")]))
+        _ = try await sync.connect()
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for n in 0..<40 {
+                group.addTask(priority: n.isMultiple(of: 2) ? .background : .high) { _ = try await sync.sync() }
+            }
+            try await group.waitForAll()
+        }
+        #expect(try await rows().count == 1)
+    }
+
     @Test("Losing the memory file only costs time")
     func memoryLost() async throws {
         let sync = sync(FakeMediaLibrary(songs: [MediaLibrarySong(1, "A"), MediaLibrarySong(2, "B", availability: .copyProtected)]))

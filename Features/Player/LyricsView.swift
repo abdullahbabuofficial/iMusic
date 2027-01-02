@@ -4,16 +4,17 @@ import SwiftUI
 /// Figma 28, 75 and 76. Lyrics come from the file itself. Nothing is looked up online.
 struct LyricsView: View {
     let song: TrackRow
-    @State private var lyrics: Lyrics?
-    @State private var isLoading = true
+    @State private var state = ScreenState<Lyrics>.loading
+    @State private var attempt = 0
     @Environment(AppModel.self) private var model
 
     var body: some View {
         ZStack { // also there while nothing is shown yet, or the task below would never start
             Color.clear
-            switch lyrics {
-            case .synced(let lines): SyncedLyrics(lines: lines, lyrics: .synced(lines))
-            case .plain(let lines):
+            switch state {
+            case .loading: ProgressView().tint(.labelOnArt).accessibilityLabel("Loading")
+            case .ready(.synced(let lines)): SyncedLyrics(lines: lines, lyrics: .synced(lines))
+            case .ready(.plain(let lines)):
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spacing.s8) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { Text($0.element).typeStyle(.title3Regular).foregroundStyle(Color.labelOnArt) }
@@ -21,18 +22,30 @@ struct LyricsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, Spacing.s16)
                 }
-            case nil:
-                if !isLoading {
-                    ContentUnavailableView("No lyrics in this file", systemImage: "quote.bubble",
-                                           description: Text("iMusic shows lyrics that are saved inside the song."))
-                        .foregroundStyle(Color.labelOnArt)
+            case .empty:
+                ContentUnavailableView("No lyrics in this file", systemImage: "quote.bubble",
+                                       description: Text("iMusic shows lyrics that are saved inside the song."))
+                    .foregroundStyle(Color.labelOnArt)
+            case .failed:
+                ContentUnavailableView {
+                    Label("The lyrics can’t be read right now", systemImage: "exclamationmark.triangle")
+                } actions: {
+                    Button("Try Again") { attempt += 1 }.buttonStyle(.bordered)
                 }
+                .foregroundStyle(Color.labelOnArt)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task {
-            lyrics = (try? await model.store.details(of: song.id))?.lyrics.flatMap { Lyrics($0) }
-            isLoading = false
+        .task(id: attempt) {
+            do {
+                if let text = try await model.store.details(of: song.id)?.lyrics, let lyrics = Lyrics(text) {
+                    state = .ready(lyrics)
+                } else {
+                    state = .empty
+                }
+            } catch {
+                if !Task.isCancelled { state = .failed(.interrupted) }
+            }
         }
     }
 }

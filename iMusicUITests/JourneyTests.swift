@@ -72,7 +72,7 @@ final class JourneyTests: AppTestCase {
         keepScreenshot("playlist")
 
         // Out of the playlist, and still in the library.
-        let song = row("aac", in: app), remove = app.buttons["Remove"].firstMatch
+        let song = row("aac", in: app), remove = app.buttons[AccessibilityID.removeFromPlaylist].firstMatch
         song.swipeLeft()
         if !remove.waitForExistence(timeout: 10) { song.swipeLeft() } // a slow Mac can miss the first swipe
         remove.tap()

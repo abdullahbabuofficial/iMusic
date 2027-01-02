@@ -4,7 +4,8 @@ import SwiftUI
 /// Figma 22 to 24. Searches the library on this iPhone, also in Bangla and without accents.
 struct SearchView: View {
     @State private var text = ""
-    @State private var results: SearchResults?
+    @State private var state = ScreenState<SearchResults>.loading
+    @State private var attempt = 0
     @AppStorage(SettingKey.recentSearches) private var saved = ""
     @Environment(AppModel.self) private var model
 
@@ -29,7 +30,7 @@ struct SearchView: View {
                         .libraryListRow()
                     }
                 }
-            } else if let results {
+            } else if case .ready(let results) = state {
                 list(results)
             }
         }
@@ -37,20 +38,48 @@ struct SearchView: View {
         .overlay {
             if wanted.isEmpty && recent.isEmpty {
                 EmptyState(title: "Search your library", message: "Find songs, albums, artists and playlists.", systemImage: "magnifyingglass")
-            } else if !wanted.isEmpty, let results, results.isEmpty {
-                EmptyState(title: "No results for “\(wanted)”", message: "Check the spelling, or try part of the name.", systemImage: "magnifyingglass")
+            } else if !wanted.isEmpty {
+                switch state {
+                case .loading: ProgressView().accessibilityLabel("Searching")
+                case .empty: EmptyState(title: "No results for “\(wanted)”", message: "Check the spelling, or try part of the name.", systemImage: "magnifyingglass")
+                case .failed: ErrorState(title: "The search didn’t work", message: "Your music is safe.") { attempt += 1 }
+                case .ready: EmptyView()
+                }
             }
         }
         .navigationTitle("Search")
         .searchable(text: $text, prompt: "Songs, albums, artists")
         .autocorrectionDisabled()
         .onSubmit(of: .search, remember)
-        .task(id: wanted) {
-            guard !wanted.isEmpty else { return results = nil }
-            try? await Task.sleep(for: .milliseconds(120)) // while the person is still typing
-            guard !Task.isCancelled else { return }
-            let found = try? await model.store.search(wanted)
-            if !Task.isCancelled { results = found ?? SearchResults() }
+        .task(id: Request(words: wanted, attempt: attempt)) { await follow(wanted) }
+    }
+
+    private struct Request: Equatable {
+        var words: String
+        var attempt: Int
+    }
+
+    /// Searches, and again when the library changes: a favorite, an edit, or a song that was removed here.
+    private func follow(_ words: String) async {
+        guard !words.isEmpty else { return state = .loading }
+        if case .failed = state { state = .loading }
+        try? await Task.sleep(for: .milliseconds(120)) // while the person is still typing
+        guard !Task.isCancelled else { return }
+        let changes = await model.store.changes(latestOnly: true)
+        await search(words)
+        for await _ in changes {
+            if Task.isCancelled { return }
+            await search(words)
+            try? await Task.sleep(for: .milliseconds(500)) // a scan sends many changes
+        }
+    }
+
+    private func search(_ words: String) async {
+        do {
+            let found = try await model.store.search(words)
+            if !Task.isCancelled { state = found.isEmpty ? .empty : .ready(found) }
+        } catch {
+            if !Task.isCancelled { state = .failed(.interrupted) }
         }
     }
 

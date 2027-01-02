@@ -9,7 +9,7 @@ actor MediaLibrarySync {
     private let memory: URL
     /// The Music app sends many notifications while it downloads.
     private let quiet: Duration
-    private var running: Task<ScanSummary?, any Error>?
+    private var last: Task<ScanSummary?, any Error>?
 
     init(store: LibraryStore, library: any MediaLibraryProviding, memory: URL, quiet: Duration = .seconds(2)) {
         self.store = store
@@ -20,12 +20,17 @@ actor MediaLibrarySync {
 
     static func defaultMemory() -> URL { URL.applicationSupportDirectory.appending(path: "MusicApp.json") }
 
-    /// For the "Add songs from the Music app" button. Asks once, then adds the songs.
-    func connect() async throws -> MediaLibraryPermission {
+    /// Asks once. When the answer is yes, the Music app is one of the sources. Its songs come with `sync`.
+    func ask() async throws -> MediaLibraryPermission {
         let answer = await library.askPermission()
-        guard answer == .allowed else { return answer }
-        if try await source() == nil { _ = try await store.addSource(kind: .mediaLibrary, name: "Music") }
-        try await sync()
+        if answer == .allowed, try await source() == nil { _ = try await store.addSource(kind: .mediaLibrary, name: "Music") }
+        return answer
+    }
+
+    /// Asks, and adds the songs.
+    func connect() async throws -> MediaLibraryPermission {
+        let answer = try await ask()
+        if answer == .allowed { try await sync() }
         return answer
     }
 
@@ -33,11 +38,13 @@ actor MediaLibrarySync {
     /// they are, and their source is marked as not connected.
     @discardableResult
     func sync() async throws -> ScanSummary? {
-        // A running sync may have read the list before the last change, so it is not joined.
-        while let running { _ = try? await running.value }
-        let task = Task { try await self.work() }
-        running = task
-        defer { running = nil }
+        // One after the other. A running sync may have read the list before the last change, so it is not joined.
+        let previous = last
+        let task = Task {
+            _ = try? await previous?.value
+            return try await self.work()
+        }
+        last = task
         return try await task.value
     }
 
@@ -69,8 +76,14 @@ actor MediaLibrarySync {
         let now = Dictionary(found.map { ($0.persistentID, $0) }, uniquingKeysWith: { first, _ in first })
         let stored = try await store.musicAppSongs()
         let rows = Dictionary(stored.map { ($0.row.id, $0.row) }, uniquingKeysWith: { first, _ in first })
+        // Without our memory the tags in the library tell which song it was: the ones it came with, not edited ones.
+        var original: [UUID: MediaSong] = [:]
+        for (persistentID, row) in stored where last[persistentID] == nil && now[persistentID] == nil {
+            guard let tags = try await store.details(of: row.id)?.tags.file else { continue }
+            original[row.id] = MediaSong(persistentID: persistentID, title: tags.title, artist: tags.artist, album: tags.album, duration: row.duration)
+        }
         let diff = MediaLibraryDiff(
-            known: Dictionary(stored.map { ($0.row.id, last[$0.persistentID]?.song ?? MediaSong($0.persistentID, $0.row)) },
+            known: Dictionary(stored.map { ($0.row.id, last[$0.persistentID]?.song ?? original[$0.row.id] ?? MediaSong($0.persistentID, $0.row)) },
                               uniquingKeysWith: { first, _ in first }),
             found: now.values.map(\.song)
         )

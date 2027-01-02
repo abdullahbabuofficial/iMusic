@@ -33,6 +33,7 @@ final class AppModel {
     private(set) var toast: Toast?
     private(set) var scan: ScanPhase?
     private(set) var isAddingFiles = false
+    private(set) var isReadingMusicApp = false
     /// Songs whose removal is not finished.
     @ObservationIgnored private var leaving: Set<UUID> = []
     @ObservationIgnored private var toastTimer: Task<Void, Never>?
@@ -256,7 +257,7 @@ final class AppModel {
     func connectMusicApp() {
         Task {
             switch await addMusicApp() {
-            case .added: show(Toast(title: "Music app songs added"))
+            case .added: break // says so when it is done
             case .refused: notice = "iMusic may not read the Music app. You can allow it in the Settings app, under Privacy & Security, Media & Apple Music."
             case .failed: break
             }
@@ -265,10 +266,22 @@ final class AppModel {
 
     enum MusicAppAnswer { case added, refused, failed }
 
-    /// Songs of the Music app. Asks for permission the first time. Only a failure shows a message.
+    /// Songs of the Music app. Asks for permission the first time. Returns after the answer: a large
+    /// library is read in the background. Only a failure shows a message.
     func addMusicApp() async -> MusicAppAnswer {
         do {
-            return try await app.musicAppSync.connect() == .allowed ? .added : .refused
+            guard try await app.musicAppSync.ask() == .allowed else { return .refused }
+            isReadingMusicApp = true
+            Task {
+                defer { isReadingMusicApp = false }
+                do {
+                    try await app.musicAppSync.sync()
+                    show(Toast(title: "Music app songs added"))
+                } catch {
+                    await say("The Music app couldn’t be read. Try again.")
+                }
+            }
+            return .added
         } catch {
             notice = "The Music app couldn’t be read. Try again."
             return .failed

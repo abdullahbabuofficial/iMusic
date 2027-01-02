@@ -158,6 +158,7 @@ struct PlaylistView: View {
 struct NewPlaylistView: View {
     let songs: [UUID]
     @State private var name = ""
+    @State private var isSaving = false
     @FocusState private var isFocused: Bool
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -178,7 +179,7 @@ struct NewPlaylistView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Create", action: save).disabled(trimmed.isEmpty).accessibilityIdentifier(AccessibilityID.newPlaylistSave)
+                Button("Create", action: save).disabled(trimmed.isEmpty || isSaving).accessibilityIdentifier(AccessibilityID.newPlaylistSave)
             }
         }
         .onAppear { isFocused = true }
@@ -186,8 +187,10 @@ struct NewPlaylistView: View {
     }
 
     private func save() {
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, !isSaving else { return }
+        isSaving = true // a second tap, or Done and then Create, must not make a second playlist
         Task {
+            defer { isSaving = false }
             do {
                 let id = try await model.store.createPlaylist(trimmed, songs: songs)
                 model.sheet = nil // also when this screen was opened from Add to Playlist

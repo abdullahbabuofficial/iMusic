@@ -31,7 +31,7 @@ struct AudioAnalyzer: AudioAnalyzing {
             let (meter, sampleRate) = try await measure(url)
             guard FileStamp(url) == stamp else { throw AnalysisProblem.paused } // replaced while we read it
             return TrackAnalysis(source: stamp, peaks: meter.peaks, level: meter.level, sampleRate: sampleRate,
-                                 decodedFrames: meter.frames, trim: trim(url))
+                                 decodedFrames: meter.frames, trim: MP3Trim.read(url))
         } catch let problem as AnalysisProblem {
             throw problem
         } catch is CancellationError {
@@ -74,22 +74,6 @@ struct AudioAnalyzer: AudioAnalyzing {
         }
         guard let meter, meter.frames > 0 else { throw AnalysisProblem.unreadable }
         return (meter, sampleRate)
-    }
-
-    /// Only MP3 needs this. iOS handles the padding of every other format.
-    ///
-    /// It counts what the player gets. `AVAssetReader` is no help here: for the same file it returns
-    /// 529 samples more on some runs, and a trim from that number would cut into the music.
-    private func trim(_ url: URL) -> ExtraTrim {
-        guard url.isFileURL, url.pathExtension.lowercased() == "mp3",
-              let played = try? AVAudioFile(forReading: url).length,
-              let file = try? FileHandle(forReadingFrom: url) else { return .none }
-        defer { try? file.close() }
-        let header = try? MP3Header { offset, count in
-            try file.seek(toOffset: offset)
-            return try file.read(upToCount: count) ?? Data()
-        }
-        return header?.extraTrim(decoded: played) ?? .none
     }
 }
 
