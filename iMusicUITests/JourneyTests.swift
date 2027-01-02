@@ -107,7 +107,7 @@ final class JourneyTests: AppTestCase {
     @MainActor func testEveryMainScreenOpens() {
         let app = launch()
         openLibrary("albums", in: app)
-        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Joined Album'")).firstMatch
+        let album = app.buttons[AccessibilityID.album("Joined Album")].firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 30))
         keepScreenshot("albums")
         album.tap()

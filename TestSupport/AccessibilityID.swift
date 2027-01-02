@@ -43,6 +43,7 @@ enum AccessibilityID {
     static func songRow(_ fileName: String) -> String { "song.row.\(fileName)" }
     /// A kind of smart playlist rule, such as "rules.kind.hiRes".
     static func ruleKind(_ name: String) -> String { "rules.kind.\(name)" }
+    static func album(_ title: String) -> String { "album.\(title)" }
     /// A line of the Library screen, such as "library.songs".
     static func library(_ name: String) -> String { "library.\(name)" }
 }
