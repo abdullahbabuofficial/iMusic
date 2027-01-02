@@ -141,10 +141,12 @@ struct FilterChips<ID: Hashable>: View {
             }
             .typeStyle(.subheadMedium)
             .foregroundStyle(isSelected ? Color.bgPrimary : Color.labelPrimary)
-            .padding(.horizontal, 14)
+            // 16 and not 14 as in Figma: so even "All" in the smallest text is wide enough for a finger,
+            // without a minimum width that would stop it from following the text size.
+            .padding(.horizontal, Spacing.s16)
             .padding(.vertical, 7)
             .background(isSelected ? Color.labelPrimary : Color.fillSecondary, in: .capsule)
-            .frame(minWidth: Spacing.touchTarget, minHeight: Spacing.touchTarget)
+            .frame(minHeight: Spacing.touchTarget)
         }
         .buttonStyle(.pressable)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

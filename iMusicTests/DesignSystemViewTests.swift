@@ -93,6 +93,10 @@ final class DesignSystemViewTests: XCTestCase {
             return UIHostingController(rootView: chips).sizeThatFits(in: CGSize(width: 800, height: CGFloat.greatestFiniteMagnitude)).height
         }
         XCTAssertGreaterThanOrEqual(height(.large), 44)
+        // The shortest title has no minimum width, so it is measured at the smallest size.
+        let title = Text("All").typeStyle(.subheadMedium).fixedSize().dynamicTypeSize(.xSmall)
+        let width = UIHostingController(rootView: title).sizeThatFits(in: CGSize(width: 400, height: 400)).width
+        XCTAssertGreaterThanOrEqual(width + 2 * Spacing.s16, 44)
         XCTAssertGreaterThan(height(.accessibility3), height(.large))
         XCTAssertGreaterThan(height(.accessibility5), height(.accessibility3))
     }
