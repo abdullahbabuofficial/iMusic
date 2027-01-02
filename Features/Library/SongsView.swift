@@ -11,6 +11,9 @@ struct SongsView: View {
     private let emptyText: LocalizedStringResource
     @State private var order = SongQuery.Order.title
     @State private var choice = Choice.all
+    @State private var isSelecting = false
+    @State private var selection = SongSelection()
+    @Environment(AppModel.self) private var model
 
     init(title: LocalizedStringResource, fixed: SongFilter = SongFilter(), emptyText: LocalizedStringResource) {
         self.title = Text(title)
@@ -44,9 +47,19 @@ struct SongsView: View {
             try await store.songs(query)
         } content: { songs in
             List {
-                if !songs.isEmpty { ListHeader(songs: songs) }
+                if !songs.isEmpty && !isSelecting { ListHeader(songs: songs) }
                 if isMain { chips.listRowSeparator(.hidden).libraryListRow() }
-                SongRows(songs: songs)
+                if isSelecting {
+                    ForEach(songs) { song in
+                        SelectableSongRow(song: SongRowContent(song, playback: model.playback(of: song.id)), isSelected: selection.contains(song.id)) {
+                            selection.toggle(song.id)
+                        }
+                        .accessibilityIdentifier(AccessibilityID.songRow(song.fileName))
+                        .libraryListRow()
+                    }
+                } else {
+                    SongRows(songs: songs)
+                }
                 if songs.isEmpty {
                     EmptyState(title: "No songs here", message: choice == .all ? emptyText : "No song fits this filter.")
                         .listRowSeparator(.hidden)
@@ -62,11 +75,37 @@ struct SongsView: View {
             }
             .libraryList()
             .accessibilityIdentifier(AccessibilityID.libraryList)
+            .safeAreaInset(edge: .bottom) { if isSelecting { bar(songs).padding(.horizontal, Spacing.s20).padding(.bottom, Spacing.s8) } }
+            .toolbar { if isSelecting { selectingTools(songs) } else { tools(canSelect: !songs.isEmpty) } }
+            // A filter or a scan can take marked songs out of the list.
+            .onChange(of: isSelecting ? songs.map(\.id) : []) { _, shown in if isSelecting { selection.keep(only: shown) } }
         } empty: {
             EmptyView()
         }
-        .navigationTitle(title)
+        // Outside the list: when the songs can't be read, this is the only way back.
         .toolbar {
+            if isSelecting {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { isSelecting = false }.accessibilityIdentifier(AccessibilityID.selectDone)
+                }
+            }
+        }
+        .navigationTitle(isSelecting ? Text(selection.isEmpty ? "Select Songs" : "\(selection.count) selected") : title)
+        .toolbarTitleDisplayMode(isSelecting ? .inline : .automatic)
+        .navigationBarBackButtonHidden(isSelecting)
+        .toolbarVisibility(isSelecting ? .hidden : .automatic, for: .tabBar)
+        .motion(.standard, value: isSelecting)
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+
+    @ToolbarContentBuilder private func tools(canSelect: Bool) -> some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("Select", systemImage: "checkmark.circle") {
+                selection = SongSelection()
+                isSelecting = true
+            }
+            .disabled(!canSelect)
+            .accessibilityIdentifier(AccessibilityID.select)
             Menu("Sort", systemImage: "arrow.up.arrow.down") {
                 Picker("Sort", selection: $order) {
                     Text("Title").tag(SongQuery.Order.title)
@@ -77,6 +116,34 @@ struct SongsView: View {
                 }
             }
         }
+    }
+
+    @ToolbarContentBuilder private func selectingTools(_ songs: [TrackRow]) -> some ToolbarContent {
+        let shown = songs.map(\.id)
+        ToolbarItem(placement: .topBarLeading) {
+            Button(selection.hasAll(of: shown) ? "Deselect All" : "Select All") { selection.toggleAll(of: shown) }
+                .disabled(songs.isEmpty)
+                .accessibilityIdentifier(AccessibilityID.selectAll)
+        }
+    }
+
+    /// Every action ends the selection: the marks have done their work.
+    private func bar(_ songs: [TrackRow]) -> some View {
+        let marked = songs.filter { selection.contains($0.id) }, ids = marked.map(\.id)
+        let areFavorites = !marked.isEmpty && marked.allSatisfy(\.isFavorite)
+        func action(_ id: String, _ title: LocalizedStringResource, _ image: String, isDestructive: Bool = false, _ work: @escaping () -> Void) -> SelectionBar.Action {
+            SelectionBar.Action(id: id, title: title, systemImage: image, isDestructive: isDestructive) {
+                isSelecting = false
+                work()
+            }
+        }
+        return SelectionBar(actions: [
+            action(AccessibilityID.selectedPlayNext, "Play Next", "text.line.first.and.arrowtriangle.forward") { model.playNext(ids) },
+            action(AccessibilityID.selectedAddToPlaylist, "Add to Playlist", "music.note.list") { model.sheet = .addToPlaylist(ids) },
+            action(AccessibilityID.selectedFavorite, areFavorites ? "Unfavorite" : "Favorite", areFavorites ? "heart.slash" : "heart") { model.setFavorite(!areFavorites, ids) },
+            action(AccessibilityID.selectedRemove, "Remove", "trash", isDestructive: true) { model.remove(marked) },
+        ])
+        .disabled(marked.isEmpty)
     }
 
     private var chips: some View {
