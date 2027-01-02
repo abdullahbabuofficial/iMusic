@@ -111,7 +111,7 @@ struct SectionHeader: View {
     }
 }
 
-/// One choice out of a few, in a line that scrolls sideways.
+/// One choice out of a few, in as many lines as it needs.
 struct FilterChips<ID: Hashable>: View {
     struct Option: Identifiable {
         let id: ID
@@ -123,11 +123,8 @@ struct FilterChips<ID: Hashable>: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var needsMark
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Spacing.s8) { ForEach(options) { chip($0) } }
-        }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
+        // Lines and not a row that scrolls: a filter at the side would be cut by the edge, and with large text most would be hidden.
+        LineLayout { ForEach(options) { chip($0) } }
         .motion(.quick, value: selection)
         .sensoryFeedback(.selection, trigger: selection)
     }

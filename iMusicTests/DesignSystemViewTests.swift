@@ -104,6 +104,18 @@ final class DesignSystemViewTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(height(.xSmall), 44)
     }
 
+    @MainActor func testEveryFilterIsOnTheScreen() {
+        let titles: [LocalizedStringResource] = ["All", "Hi-Res", "Lossless", "Favorites", "Can play now"]
+        func size(_ width: CGFloat, _ text: DynamicTypeSize) -> CGSize {
+            let chips = FilterChips(options: titles.enumerated().map { .init(id: $0.offset, title: $0.element) }, selection: .constant(0))
+            return UIHostingController(rootView: chips.dynamicTypeSize(text)).sizeThatFits(in: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude))
+        }
+        let one = size(1_000, .large).height
+        XCTAssertEqual(size(362, .large).height, one * 2, accuracy: 1, "an iPhone 17 needs two lines")
+        for text in DynamicTypeSize.allCases { XCTAssertLessThanOrEqual(size(335, text).width, 335.5, "\(text)") }
+        XCTAssertGreaterThan(size(335, .accessibility5).height, size(1_000, .accessibility5).height)
+    }
+
     @MainActor func testColorsFollowTheSettings() throws {
         let looks: [(ColorToken.Look, UIUserInterfaceStyle, UIAccessibilityContrast)] = [
             (.light, .light, .normal), (.dark, .dark, .normal), (.lightHigh, .light, .high), (.darkHigh, .dark, .high),
