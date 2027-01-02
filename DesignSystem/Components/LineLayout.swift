@@ -10,8 +10,14 @@ struct LineLayout: Layout {
         let limit = proposal.width ?? .infinity
         let sizes = sizes(of: subviews, limit: limit)
         let lines = lines(of: sizes, limit: limit)
-        let width = lines.map { line in sizes[line].reduce(0) { $0 + $1.width } + spacing * CGFloat(line.count - 1) }.max() ?? 0
-        let height = lines.reduce(0) { $0 + height(of: sizes[$1]) } + lineSpacing * CGFloat(max(lines.count - 1, 0))
+        var width: CGFloat = 0, height: CGFloat = 0
+        for line in lines {
+            var length = spacing * CGFloat(line.count - 1)
+            for index in line { length += sizes[index].width }
+            width = max(width, length)
+            height += self.height(of: sizes[line])
+        }
+        height += lineSpacing * CGFloat(max(lines.count - 1, 0))
         return CGSize(width: limit.isFinite ? max(width, limit) : width, height: height)
     }
 
