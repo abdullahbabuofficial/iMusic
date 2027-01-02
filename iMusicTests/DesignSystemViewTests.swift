@@ -97,8 +97,11 @@ final class DesignSystemViewTests: XCTestCase {
         let title = Text("All").typeStyle(.subheadMedium).fixedSize().dynamicTypeSize(.xSmall)
         let width = UIHostingController(rootView: title).sizeThatFits(in: CGSize(width: 400, height: 400)).width
         XCTAssertGreaterThanOrEqual(width + 2 * Spacing.s16, 44)
-        XCTAssertGreaterThan(height(.accessibility3), height(.large))
-        XCTAssertGreaterThan(height(.accessibility5), height(.accessibility3))
+        let sizes = DynamicTypeSize.allCases.filter { $0 >= .large }
+        for (small, large) in zip(sizes, sizes.dropFirst()) {
+            XCTAssertGreaterThan(height(large), height(small), "from \(small) to \(large)")
+        }
+        XCTAssertGreaterThanOrEqual(height(.xSmall), 44)
     }
 
     @MainActor func testColorsFollowTheSettings() throws {

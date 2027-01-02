@@ -144,9 +144,11 @@ struct FilterChips<ID: Hashable>: View {
             // 16 and not 14 as in Figma: so even "All" in the smallest text is wide enough for a finger,
             // without a minimum width that would stop it from following the text size.
             .padding(.horizontal, Spacing.s16)
-            .padding(.vertical, 7)
-            .background(isSelected ? Color.labelPrimary : Color.fillSecondary, in: .capsule)
-            .frame(minHeight: Spacing.touchTarget)
+            // The same for the height: room for a finger around the text, and the capsule is drawn inside it.
+            // So the button grows with every text size, not only when the text is taller than a minimum.
+            .padding(.vertical, 14)
+            .background { Capsule().fill(isSelected ? Color.labelPrimary : Color.fillSecondary).padding(.vertical, 7) }
+            .contentShape(.rect)
         }
         .buttonStyle(.pressable)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
