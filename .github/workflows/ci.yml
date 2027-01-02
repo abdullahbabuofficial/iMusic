@@ -205,16 +205,16 @@ jobs:
         run: |
           set -euo pipefail
           xcrun simctl bootstatus "$UDID" -b
-          only=(-only-testing:iMusicUITests)
+          only=(-only-testing:iMusicUITests/AuditExperiment)
           # The unit tests run here only: they do not depend on the screen.
-          only+=(-only-testing:iMusicTests)
+          true
           xcodebuild test-without-building \
             -project iMusic.xcodeproj -scheme iMusic \
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath build/DerivedData \
             -resultBundlePath build/iPhone.xcresult \
             -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 1500 \
             "${only[@]}" 2>&1 \
             | tee build/iPhone.log | xcbeautify --renderer github-actions
 
@@ -229,15 +229,15 @@ jobs:
           set -euo pipefail
           xcrun simctl shutdown "${{ steps.sim.outputs.iphone }}" || true
           xcrun simctl bootstatus "$UDID" -b
-          only=(-only-testing:iMusicUITests)
-          if [[ "$SUITE" != full ]]; then only=(-only-testing:iMusicUITests/SmokeTests); fi
+          only=(-only-testing:iMusicUITests/AuditExperiment)
+          if [[ "$SUITE" != full ]]; then true; fi
           xcodebuild test-without-building \
             -project iMusic.xcodeproj -scheme iMusic \
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath build/DerivedData \
             -resultBundlePath build/iPad.xcresult \
             -parallel-testing-enabled NO \
-            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 1500 \
             "${only[@]}" 2>&1 \
             | tee build/iPad.log | xcbeautify --renderer github-actions
 

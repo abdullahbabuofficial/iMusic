@@ -10,7 +10,7 @@ struct SongsView: View {
     private let fixed: SongFilter
     private let emptyText: LocalizedStringResource
     @State private var order = SongQuery.Order.title
-    @State private var choice = Choice.all
+    @State private var choice = ProcessInfo.processInfo.environment["CHIP"] == "other" ? Choice.lossless : .all
 
     init(title: LocalizedStringResource, fixed: SongFilter = SongFilter(), emptyText: LocalizedStringResource) {
         self.title = Text(title)
@@ -81,7 +81,7 @@ struct SongsView: View {
 
     private var chips: some View {
         FilterChips(options: [
-            .init(id: Choice.all, title: "All"), .init(id: .hiRes, title: "Hi-Res"), .init(id: .lossless, title: "Lossless"),
+            .init(id: Choice.all, title: ProcessInfo.processInfo.environment["CHIP"] == "long" ? "All of them" : "All"), .init(id: .hiRes, title: "Hi-Res"), .init(id: .lossless, title: "Lossless"),
             .init(id: .favorites, title: "Favorites"), .init(id: .onThisPhone, title: "Can play now"),
         ], selection: $choice)
         .padding(.vertical, Spacing.s8)

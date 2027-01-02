@@ -121,6 +121,9 @@ struct FilterChips<ID: Hashable>: View {
     let options: [Option]
     @Binding var selection: ID
     @Environment(\.accessibilityDifferentiateWithoutColor) private var needsMark
+    @ScaledMetric(relativeTo: .subheadline) private var wide: CGFloat = 16
+    @ScaledMetric(relativeTo: .subheadline) private var high: CGFloat = 15
+    private let test = ProcessInfo.processInfo.environment["CHIP"] ?? ""
 
     var body: some View {
         // Lines and not a row that scrolls: a filter at the side would be cut by the edge, and with large text most would be hidden.
@@ -140,16 +143,21 @@ struct FilterChips<ID: Hashable>: View {
             .foregroundStyle(isSelected ? Color.bgPrimary : Color.labelPrimary)
             // 16 and not 14 as in Figma: so even "All" in the smallest text is wide enough for a finger,
             // without a minimum width that would stop it from following the text size.
-            .padding(.horizontal, Spacing.s16)
+            .padding(.horizontal, test == "scaled" ? wide : Spacing.s16)
             // The same for the height: room for a finger around the text, and the capsule is drawn inside it.
             // So the button grows with every text size, not only when the text is taller than a minimum.
-            .padding(.vertical, 15)
+            .padding(.vertical, test == "scaled" ? high : 15)
             .background { Capsule().fill(isSelected ? Color.labelPrimary : Color.fillSecondary).padding(.vertical, 8) }
             .contentShape(.rect)
         }
-        .buttonStyle(.pressable)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .modifier(TestStyle(plain: test == "plain"))
+        .accessibilityAddTraits(isSelected && test != "notrait" ? .isSelected : [])
     }
+}
+
+private struct TestStyle: ViewModifier {
+    let plain: Bool
+    func body(content: Content) -> some View { if plain { content.buttonStyle(.plain) } else { content.buttonStyle(.pressable) } }
 }
 
 #if DEBUG
