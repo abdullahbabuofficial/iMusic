@@ -35,6 +35,12 @@ struct ContrastRule: Sendable {
             ContrastRule(.labelSecondary, on: .fillSecondary, page),
             ContrastRule(.accentDefault, on: .fillSecondary, page, need: .icon),
             ContrastRule(.accentOnTint, on: .accentTint, page),
+            // A song that is marked while several are selected.
+            ContrastRule(.labelPrimary, on: .accentTint, page),
+            ContrastRule(.labelSecondary, on: .accentTint, page),
+            ContrastRule(.statusWarning, on: .accentTint, page),
+            ContrastRule(.accentDefault, on: .accentTint, page),
+            ContrastRule(.labelTertiary, on: .accentTint, page, need: .icon),
             ContrastRule(.statusError, on: .statusErrorTint, page, need: .icon),
             ContrastRule(.labelPrimary, on: .glassSurface, page),
             ContrastRule(.labelSecondary, on: .glassSurface, page),

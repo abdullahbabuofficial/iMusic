@@ -103,6 +103,37 @@ final class JourneyTests: AppTestCase {
         keepScreenshot("smart playlist")
     }
 
+    @MainActor func testSelectSeveralSongs() {
+        let app = launch()
+        openSongs(in: app)
+        app.buttons[AccessibilityID.select].firstMatch.tap()
+        let remove = app.buttons[AccessibilityID.selectedRemove], first = row("aac", in: app), second = row("a01", in: app)
+        XCTAssertTrue(remove.waitForExistence(timeout: 20))
+        XCTAssertFalse(remove.isEnabled, "nothing is selected yet")
+        first.tap()
+        second.tap()
+        XCTAssertTrue(app.navigationBars["2 selected"].waitForExistence(timeout: 10))
+        XCTAssertTrue(first.isSelected)
+        keepScreenshot("selecting")
+        remove.tap()
+
+        // Both leave together, and one Undo brings both back.
+        XCTAssertTrue(first.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(second.waitForNonExistence(timeout: 15))
+        app.buttons[AccessibilityID.undoButton].tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 15))
+        XCTAssertTrue(second.waitForExistence(timeout: 15))
+
+        // The tabs are back, and Select All marks everything.
+        openTab("Library", in: app)
+        if !app.buttons[AccessibilityID.select].firstMatch.waitForExistence(timeout: 5) { openSongs(in: app) }
+        app.buttons[AccessibilityID.select].firstMatch.tap()
+        app.buttons[AccessibilityID.selectAll].firstMatch.tap()
+        XCTAssertTrue(first.isSelected && second.isSelected)
+        app.buttons[AccessibilityID.selectDone].firstMatch.tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
+    }
+
     /// Not a check of every detail: each screen opens, and its picture is kept.
     @MainActor func testEveryMainScreenOpens() {
         let app = launch()

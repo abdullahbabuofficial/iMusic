@@ -108,30 +108,37 @@ final class AppModel {
         notice = problem
     }
 
-    func setFavorite(_ isFavorite: Bool, _ song: UUID) {
+    func setFavorite(_ isFavorite: Bool, _ song: UUID) { setFavorite(isFavorite, [song]) }
+
+    func setFavorite(_ isFavorite: Bool, _ songs: [UUID]) {
         Task {
-            do { try await store.setFavorite(isFavorite, for: song) } catch { notice = "This couldn’t be saved. Try again." }
+            do { try await store.setFavorite(isFavorite, for: songs) } catch { notice = "This couldn’t be saved. Try again." }
         }
     }
 
     /// The song leaves the library at once and can be brought back with Undo. Its file is never touched.
-    func remove(_ song: TrackRow) {
-        guard leaving.insert(song.id).inserted else { return } // a second tap before the row is gone
+    func remove(_ song: TrackRow) { remove([song]) }
+
+    /// Several songs leave together, and one Undo brings them all back.
+    func remove(_ songs: [TrackRow]) {
+        let ids = songs.map(\.id).filter { leaving.insert($0).inserted } // not again on a second tap before the row is gone
+        guard let first = songs.first, !ids.isEmpty else { return }
         Task {
             await finishToast()
-            guard (try? await store.requestRemoval(of: song.id)) != nil else {
-                leaving.remove(song.id)
-                notice = "The song couldn’t be removed. Try again."
+            guard (try? await store.requestRemoval(of: ids)) != nil else {
+                leaving.subtract(ids)
+                notice = ids.count == 1 ? "The song couldn’t be removed. Try again." : "The songs couldn’t be removed. Try again."
                 return
             }
-            show(Toast(title: "Removed \(song.title)", systemImage: "trash",
+            show(Toast(title: ids.count == 1 ? "Removed \(first.title)" : "Removed \(ids.count) songs", systemImage: "trash",
                        undo: { [weak self] in
-                           self?.leaving.remove(song.id)
-                           await self?.attempt("The song couldn’t be brought back. Try Removed Songs in Settings.") { try await $0.undoRemoval(of: song.id) }
+                           self?.leaving.subtract(ids)
+                           await self?.attempt(ids.count == 1 ? "The song couldn’t be brought back. Try Removed Songs in Settings."
+                               : "The songs couldn’t be brought back. Try Removed Songs in Settings.") { try await $0.undoRemoval(of: ids) }
                        },
                        finish: { [weak self, store] in
-                           try? await store.finishRemovals(of: [song.id])
-                           self?.leaving.remove(song.id)
+                           try? await store.finishRemovals(of: ids)
+                           self?.leaving.subtract(ids)
                        }))
         }
     }
